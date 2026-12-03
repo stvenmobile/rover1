@@ -12,8 +12,23 @@
       E0    U4      27   13   18     19      (unused; 13/27 free)
       E1    U11      4    2    5     23      (unused; GPIO 2 and 5 are boot strapping pins)
 
-  Version 1.1.1 - created 2026-11-24, last modified 2026-11-24
+  Servo headers (3-pin: signal, +5 V from the on-board buck converter, GND through a 1 A fuse):
+      JP12 GPIO 32   <- battery sense (S + G)   JP14 GPIO 33   <- camera tilt servo (moved from JP12 2026-12-02)
+      JP16 GPIO 26   JP19 GPIO 25              JP9: pin 1 GPIO 0 (boot pin), pin 2 VIN, pin 3 GND
+
+  Battery sense: the board has no ADC on VIN (its R1/R2 divider only drives the power-path MOSFET), so an
+  external divider feeds GPIO 32 (ADC1; ADC2 can't be read while WiFi is on; 32/33 are the only free ADC1 pins):
+      JP9 pin 2 (VIN) --[100k 1%]--+-- JP12 pin 1 (S, GPIO 32)
+                                   +--[22k 1%]--+-- JP12 pin 3 (G)        JP12 pin 2 (+5 V): not connected
+                                   +--[100 nF]--+
+  12.6 V (full 3S) -> 2.27 V at the pin. VIN is after the power switch K1, so it reads 0 on USB power.
+
+  Version 1.3.0 - created 2026-11-24, last modified 2026-12-02
   History:
+    1.3.0  2026-12-02  Battery sense divider on GPIO 32 (JP12), tilt servo moved to JP14 (GPIO 33). Tilt range widened to
+                       -40..+60 deg (800..1800 us).
+    1.2.1  2026-12-02  Tilt calibrated: level at 1200 us; limits -20 deg (1000 us) to +60 deg (1800 us).
+    1.2.0  2026-11-26  Camera tilt servo on JP12 (GPIO 32): pin, pulse calibration and angle limits.
     1.1.1  2026-11-24  COUNTS_PER_REV confirmed: 10 hand turns = 39586 counts (3958.6 per turn).
     1.1.0  2026-11-24  Directions and PWM confirmed by motor_test 1.0.10: invert flags, brake-mode PWM
                        at 20 kHz, measured top speed. (Coast-mode PWM was erratic below ~70 %.)
@@ -49,7 +64,32 @@ constexpr unsigned PWM_BITS = 10;
 
 // drive train
 constexpr float COUNTS_PER_REV = 3960.0f;  // 11 x 90:1 x 4 edges; confirmed 10 turns = 39586
-constexpr float WHEEL_DIAMETER_M = 0.085f;
+constexpr float WHEEL_DIAMETER_M = 0.0876f;  // measured 2026-11-26 (was 0.085 nominal)
 constexpr float MAX_COUNTS_PER_S = 6800.0f; // measured at 100 %, 12 V, wheels off the ground (~103 rpm)
+
+// camera tilt servo (Corona DS-929MG; DFRobot SER0011 also fits). Angle 0 = camera level, + = up.
+// Calibrate after assembly: send U <us> until the camera is level, put that value in TILT_CENTER_US,
+// then check that C -40 / C 60 reach the limits; adjust TILT_US_PER_DEG (and TILT_INVERT if up is down).
+constexpr int   TILT_PIN = 33;              // servo header JP14 (was JP12 / GPIO 32 until rover_hw 1.3)
+constexpr float TILT_CENTER_US = 1200.0f;   // pulse for a level camera (measured 2026-12-02)
+constexpr float TILT_US_PER_DEG = 10.0f;    // typical micro servo: ~1000 us for ~100 deg
+constexpr bool  TILT_INVERT = false;        // true if a bigger pulse tilts the camera down
+constexpr float TILT_MIN_DEG = -40.0f;      // 800 us, looking down (widened 2026-12-02, was -20)
+constexpr float TILT_MAX_DEG = 60.0f;       // 1800 us, looking almost straight up
+constexpr float TILT_SPEED_DPS = 90.0f;     // default slew rate, deg/s
+constexpr float TILT_RAW_MIN_US = 800.0f;   // U command range (calibration pulses)
+constexpr float TILT_RAW_MAX_US = 1800.0f;
+
+// battery: 3S LiPo on VIN, measured through the divider above. Set BATT_SENSE_FITTED false if the
+// divider is not wired (GPIO 32 would float and could read anything).
+constexpr bool  BATT_SENSE_FITTED = true;
+constexpr int   BATT_PIN = 32;              // servo header JP12 signal pin, ADC1 channel 4
+constexpr float BATT_DIVIDER = (100.0f + 22.0f) / 22.0f;   // VIN / pin voltage; fine-tune with "B CAL <V>"
+constexpr int   BATT_CELLS = 3;
+constexpr float BATT_PRESENT_V = 5.0f;      // below this: no pack (USB power only), no warnings
+constexpr float BATT_WARN_V = 10.5f;        // 3.5 V/cell: time to stop and recharge
+constexpr float BATT_CRIT_V = 9.9f;         // 3.3 V/cell: motors stopped (B OFF overrides)
+constexpr float BATT_CLEAR_V = 10.7f;       // warnings clear above this (hysteresis)
+constexpr uint32_t BATT_DEBOUNCE_MS = 3000; // a level must hold this long (motor current sags the pack)
 
 }  // namespace rover

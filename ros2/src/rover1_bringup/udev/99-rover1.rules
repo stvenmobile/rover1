@@ -1,6 +1,16 @@
-# 99-rover1.rules - stable name for the ESP32 board (CH340 USB serial, 1a86:7523): /dev/rover1_llc
+# 99-rover1.rules - stable name for the ESP32 board's USB serial chip: /dev/rover1_llc
 # Install: sudo cp 99-rover1.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
-# If another CH340 device is ever plugged in, add ATTRS{serial} or KERNELS== (USB port path) to tell them apart:
+#
+# Find the IDs if the board isn't matched (with the ESP32 plugged in):
+#   lsusb                                                    # e.g. "ID 1a86:7523 QinHeng Electronics CH340"
+#   udevadm info -q property -n /dev/ttyUSB0 | grep -E 'ID_VENDOR_ID|ID_MODEL_ID|ID_SERIAL'
+# If another device with the same chip is ever plugged in, add ATTRS{serial} or KERNELS== (USB port path):
 #   udevadm info -a -n /dev/ttyUSB0 | grep -E 'serial|KERNELS'
 # (The RPLidar A1's adapter is a CP2102, 10c4:ea60, so it doesn't clash.)
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="rover1_llc", GROUP="dialout", MODE="0660"
+#
+# ID_MM_DEVICE_IGNORE stops ModemManager from probing the port with AT commands.
+
+# CH340 (1a86:7523)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="rover1_llc", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+# CH9102 / CH343 (1a86:55d4), used on some board revisions
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", SYMLINK+="rover1_llc", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"

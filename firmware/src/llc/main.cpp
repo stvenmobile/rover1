@@ -1,4 +1,4 @@
-/*
+ /*
   llc - rover1 low-level controller (ESP32, emakefun Maker-ESP32-Pro)
 
   Closed-loop wheel speed control for ROS. The Jetson sends wheel speeds; the ESP32 holds them with a
@@ -19,12 +19,27 @@
     W <ms>                watchdog timeout, 100..5000 ms (default 300). Raise it for typing by hand.
     T <ms>                telemetry period, 0 = off, else 10..1000 ms (default 20 = 50 Hz)
     I                     info: name, version, build time, settings
+    C <deg> [<deg/s>]     camera tilt angle (0 = level, + = up), limited to TILT_MIN_DEG..TILT_MAX_DEG.
+                          Moves at TILT_SPEED_DPS unless a speed (1..600 deg/s) is given. C alone reports.
+                          The camera is not affected by S or the watchdog: it holds its last angle.
+    U <us>                raw tilt servo pulse, 800..1800 us, for calibration (see rover_hw.h). C ends it.
+    B                     battery report (A line below)
+    B OFF | B ON          low-battery motor cutoff off / on (on at every boot)
+    B CAL <volts>         calibrate: the pack measures <volts> on a meter right now. Saved in flash.
+                          B CAL 0 goes back to the nominal divider ratio.
 
   Replies (ESP32 -> Jetson):
     T,<ms>,<left count>,<right count>,<left c/s>,<right c/s>,<left %>,<right %>,<mode>*HH
         ms = ESP32 uptime; counts are cumulative (forward +); c/s = measured speed over the last 40 ms;
-        % = power applied; mode: I idle, V speed control, P open loop, W stopped by the watchdog.
+        % = power applied; mode: I idle, V speed control, P open loop, W stopped by the watchdog,
+        B stopped by a critical battery (V and P are ignored until it recovers or B OFF).
+    B,<pack mV>,<state>,<cutoff 0/1>*HH      once a second while telemetry is on
+        state: N normal, L low (< BATT_WARN_V), C critical (< BATT_CRIT_V), X no pack (USB power) or no
+        sensor. Levels must hold BATT_DEBOUNCE_MS before L or C is reported; C stays until the pack is
+        back above BATT_CLEAR_V. Entering L or C also sends one E line.
+    A,batt=<V>,cell=<V>,state=<c>,cutoff=<on|off>,pin_mv=<mV>,scale=<ratio>     reply to B
     I,rover1 llc,<version>,<build>,...    A,<what was set>    E,<error>
+    A,tilt=<target deg>,at=<current deg>,us=<pulse>     reply to C and U
 
   Units: 3960 counts per wheel turn (rover_hw.h). rad/s = counts/s x 2 pi / 3960. Full speed is about
   6800 counts/s (about 103 rpm, 0.46 m/s) with the wheels off the ground at 12 V.
@@ -35,18 +50,31 @@
   offset. kp and ki correct the rest (load, battery voltage, the motors' 3 % difference). Target 0 =
   coast, integral cleared. The target changes at most ACCEL_CPS2 per second.
 
-  Version 0.1.0 - created 2026-11-25, last modified 2026-11-25
+  Tilt servo: 50 Hz PWM on TILT_PIN (servo header JP14, GPIO 33), its own LEDC channel and timer, so the
+  20 kHz motor PWM is untouched. The angle ramps toward the target in the 100 Hz control tick.
+
+  Battery: GPIO 32 (JP12) through a 100k/22k divider (rover_hw.h). One ADC sample per control tick, filtered
+  with a ~0.5 s time constant.
+
+  Version 0.3.0 - created 2026-11-25, last modified 2026-12-02
   History:
+    0.3.0  2026-12-02  Battery voltage: B line once a second, B command, low/critical E lines, motors stop
+                       at critical (mode B). U range 800..1800 us, tilt limits -40..+60 deg,
+                       tilt servo moved to JP14 / GPIO 33 (rover_hw 1.3).
+                       T line unchanged.
+    0.2.0  2026-11-26  Camera tilt servo: C (angle, optional speed) and U (raw pulse) commands; tilt in I.
+                       Telemetry (T line) unchanged.
     0.1.0  2026-11-25  First version: V/P/S/Z/K/W/T/I commands, PI + feedforward speed control at
                        100 Hz, 300 ms watchdog, 50 Hz telemetry, optional checksums. Bench test only.
 */
 #include <Arduino.h>
 #include "driver/pulse_cnt.h"
 #include "esp_log.h"
+#include <Preferences.h>
 #include <rover_hw.h>
 
 #define FW_NAME    "rover1 llc"
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.3.0"
 
 using namespace rover;
 
@@ -113,6 +141,83 @@ pcnt_unit_handle_t makeEncoder(int pin_a, int pin_b) {
   return unit;
 }
 
+// ---- camera tilt servo -------------------------------------------------------------------------
+const uint32_t SERVO_HZ = 50, SERVO_BITS = 14;            // 20 ms period, ~1.2 us steps
+const float    SERVO_PERIOD_US = 1e6f / SERVO_HZ;
+
+struct Tilt {
+  float target = 0, at = 0;          // degrees, + = up
+  float speed = TILT_SPEED_DPS;      // deg/s
+  float raw_us = 0;                  // > 0: calibration pulse from U, angle control paused
+  bool ok = false;
+
+  static float toUs(float deg) { return TILT_CENTER_US + (TILT_INVERT ? -deg : deg) * TILT_US_PER_DEG; }
+  float pulseUs() const { return raw_us > 0 ? raw_us : toUs(at); }
+  void write() {
+    if (!ok) return;
+    float us = constrain(pulseUs(), 500.0f, 2500.0f);
+    ledcWrite(TILT_PIN, (uint32_t)(us * (1u << SERVO_BITS) / SERVO_PERIOD_US + 0.5f));
+  }
+  void begin() {
+    ok = ledcAttach(TILT_PIN, SERVO_HZ, SERVO_BITS);
+    if (!ok) Serial.printf("E,PWM attach failed on GPIO %d\n", TILT_PIN);
+    write();                         // start level
+  }
+  void update(float dt) {            // every control tick
+    if (raw_us > 0 || at == target) return;
+    float step = speed * dt;
+    at += constrain(target - at, -step, step);
+    write();
+  }
+};
+Tilt tilt;
+
+// ---- battery ----------------------------------------------------------------------------------
+struct Battery {
+  float volts = 0;                   // filtered pack voltage
+  float scale = BATT_DIVIDER;        // pack volts per pin volt (B CAL adjusts it)
+  char state = 'X';                  // N normal, L low, C critical, X no pack / no sensor
+  bool cutoff = true;                // stop the motors at C
+  bool primed = false;
+  uint32_t worse_since = 0;          // debounce for N -> L -> C
+
+  static int severity(char s) { return s == 'C' ? 2 : s == 'L' ? 1 : 0; }
+
+  void begin() {                     // ADC default attenuation (11 dB) reads up to ~3.1 V
+    Preferences p;
+    if (p.begin("rover1", true)) { scale = p.getFloat("batt_scale", BATT_DIVIDER); p.end(); }
+  }
+  void saveScale() {
+    Preferences p;
+    if (p.begin("rover1", false)) { p.putFloat("batt_scale", scale); p.end(); }
+  }
+  float pinMv() const { return volts * 1000.0f / scale; }
+
+  // every control tick; returns true when the state changed
+  bool update(uint32_t now_ms) {
+    if (!BATT_SENSE_FITTED) return false;
+    float v = analogReadMilliVolts(BATT_PIN) * scale / 1000.0f;
+    if (!primed || fabsf(v - volts) > 2.0f) { volts = v; primed = true; }  // pack plugged / unplugged
+    else volts += (v - volts) * 0.02f;                                     // ~0.5 s at 100 Hz
+    char want;
+    if (volts < BATT_PRESENT_V)   want = 'X';
+    else if (volts < BATT_CRIT_V) want = 'C';
+    else if (volts < BATT_WARN_V) want = 'L';
+    else if (volts > BATT_CLEAR_V) want = 'N';
+    else want = (state == 'X') ? 'N' : state;   // hysteresis band: keep N or L (or C)
+    if (state == 'C' && want == 'L') want = 'C'; // critical stays until the pack is really back
+    if (want == state) { worse_since = 0; return false; }
+    if (want != 'X' && state != 'X' && severity(want) > severity(state)) {  // getting worse: debounce
+      if (worse_since == 0) { worse_since = now_ms | 1; return false; }
+      if (now_ms - worse_since < BATT_DEBOUNCE_MS) return false;
+    }
+    state = want;
+    worse_since = 0;
+    return true;
+  }
+};
+Battery batt;
+
 // ---- one wheel --------------------------------------------------------------------------------
 struct Wheel {
   int fi, bi;
@@ -170,7 +275,7 @@ Wheel left  {L_FI, L_BI, LEFT_MOTOR_INVERT,  LEFT_ENC_INVERT};
 Wheel right {R_FI, R_BI, RIGHT_MOTOR_INVERT, RIGHT_ENC_INVERT};
 
 // ---- state ------------------------------------------------------------------------------------
-enum Mode : char { IDLE = 'I', SPEED = 'V', OPEN = 'P', TRIPPED = 'W' };
+enum Mode : char { IDLE = 'I', SPEED = 'V', OPEN = 'P', TRIPPED = 'W', LOWBATT = 'B' };
 Mode mode = IDLE;
 uint32_t last_cmd_ms = 0;
 
@@ -184,10 +289,12 @@ void sendLine(const char *body) {
 }
 
 void sendInfo() {
-  char b[200];
-  snprintf(b, sizeof b, "I,%s,%s,%s %s,cpr=%.0f,wd=%lu,tel=%lu,kp=%.4f,ki=%.4f,kf=%.5f,ks=%.2f",
+  char b[300];
+  snprintf(b, sizeof b, "I,%s,%s,%s %s,cpr=%.0f,wd=%lu,tel=%lu,kp=%.4f,ki=%.4f,kf=%.5f,ks=%.2f,tilt=%.1f,"
+           "tilt_lim=%.0f..%.0f,tilt_us=%.0f,batt=%.2f,batt_state=%c",
            FW_NAME, FW_VERSION, __DATE__, __TIME__, COUNTS_PER_REV, (unsigned long)watchdog_ms,
-           (unsigned long)telemetry_ms, kp, ki, kf, ks);
+           (unsigned long)telemetry_ms, kp, ki, kf, ks, tilt.at, TILT_MIN_DEG, TILT_MAX_DEG, tilt.pulseUs(),
+           batt.volts, batt.state);
   sendLine(b);
 }
 
@@ -196,6 +303,25 @@ void sendTelemetry() {
   snprintf(b, sizeof b, "T,%lu,%ld,%ld,%d,%d,%d,%d,%c", (unsigned long)millis(), left.count, right.count,
            (int)lroundf(left.speed), (int)lroundf(right.speed), (int)lroundf(left.out),
            (int)lroundf(right.out), (char)mode);
+  sendLine(b);
+}
+
+void sendTilt() {
+  char b[80];
+  snprintf(b, sizeof b, "A,tilt=%.1f,at=%.1f,us=%.0f", tilt.target, tilt.at, tilt.pulseUs());
+  sendLine(b);
+}
+
+void sendBatteryLine() {
+  char b[40];
+  snprintf(b, sizeof b, "B,%ld,%c,%d", lroundf(batt.volts * 1000.0f), batt.state, batt.cutoff ? 1 : 0);
+  sendLine(b);
+}
+
+void sendBatteryReport() {
+  char b[120];
+  snprintf(b, sizeof b, "A,batt=%.2f,cell=%.2f,state=%c,cutoff=%s,pin_mv=%.0f,scale=%.4f", batt.volts,
+           batt.volts / BATT_CELLS, batt.state, batt.cutoff ? "on" : "off", batt.pinMv(), batt.scale);
   sendLine(b);
 }
 
@@ -229,6 +355,7 @@ void handleLine(char *s) {
   switch (cmd) {
     case 'V':
       if (n != 3) { sendError("V needs 2 values"); return; }
+      if (mode == LOWBATT) break;    // silently: ROS sends V every cycle; the T line shows mode B
       left.target  = constrain(strtof(f[1], nullptr), -MAX_TARGET, MAX_TARGET);
       right.target = constrain(strtof(f[2], nullptr), -MAX_TARGET, MAX_TARGET);
       if (mode != SPEED) { left.integ = right.integ = 0; left.ramped = left.speed; right.ramped = right.speed; }
@@ -237,6 +364,7 @@ void handleLine(char *s) {
       break;
     case 'P':
       if (n != 3) { sendError("P needs 2 values"); return; }
+      if (mode == LOWBATT) { sendError("battery critical, motors stopped (B OFF overrides)"); return; }
       mode = OPEN;
       left.target = right.target = left.ramped = right.ramped = left.integ = right.integ = 0;
       left.apply(constrain(strtof(f[1], nullptr), -100.0f, 100.0f));
@@ -277,6 +405,54 @@ void handleLine(char *s) {
     case 'I':
       sendInfo();
       break;
+    case 'C': {
+      if (n == 1) { sendTilt(); break; }
+      if (n > 3) { sendError("C needs deg [deg/s]"); return; }
+      char *end;
+      float deg = strtof(f[1], &end);
+      if (end == f[1]) { sendError("C needs a number"); return; }
+      if (n == 3) tilt.speed = constrain(strtof(f[2], nullptr), 1.0f, 600.0f);
+      else tilt.speed = TILT_SPEED_DPS;
+      if (tilt.raw_us > 0) {         // leaving calibration: continue from where the servo is
+        tilt.at = constrain((TILT_INVERT ? -1 : 1) * (tilt.raw_us - TILT_CENTER_US) / TILT_US_PER_DEG,
+                            TILT_MIN_DEG, TILT_MAX_DEG);
+        tilt.raw_us = 0;
+        tilt.write();
+      }
+      tilt.target = constrain(deg, TILT_MIN_DEG, TILT_MAX_DEG);
+      sendTilt();
+      break;
+    }
+    case 'U': {
+      if (n != 2) { sendError("U needs us"); return; }
+      tilt.raw_us = constrain(strtof(f[1], nullptr), TILT_RAW_MIN_US, TILT_RAW_MAX_US);
+      tilt.write();
+      sendTilt();
+      break;
+    }
+    case 'B': {
+      if (!BATT_SENSE_FITTED) { sendError("no battery sensor (BATT_SENSE_FITTED)"); return; }
+      if (n == 1) { sendBatteryReport(); break; }
+      if (n == 2 && !strcasecmp(f[1], "OFF")) { batt.cutoff = false; sendBatteryReport(); break; }
+      if (n == 2 && !strcasecmp(f[1], "ON"))  { batt.cutoff = true;  sendBatteryReport(); break; }
+      if (n == 3 && !strcasecmp(f[1], "CAL")) {
+        float v = strtof(f[2], nullptr);
+        if (v == 0) {
+          batt.scale = BATT_DIVIDER;
+        } else {
+          if (batt.pinMv() < 500 || v < BATT_PRESENT_V || v > 30) { sendError("B CAL: no pack reading"); return; }
+          float s2 = batt.scale * v / batt.volts;
+          if (s2 < BATT_DIVIDER * 0.8f || s2 > BATT_DIVIDER * 1.2f) { sendError("B CAL: more than 20% off, check wiring"); return; }
+          batt.scale = s2;
+        }
+        batt.saveScale();
+        batt.primed = false;         // next sample starts the filter at the new scale
+        sendBatteryReport();
+        break;
+      }
+      sendError("B, B ON, B OFF or B CAL <volts>");
+      return;
+    }
     default:
       sendError("unknown command");
   }
@@ -307,6 +483,8 @@ void setup() {
   Serial.setTxBufferSize(1024);                     // telemetry must never block the control loop
   Serial.begin(115200);
   setupPwm();
+  tilt.begin();                                     // after the motors: its own channel and timer
+  batt.begin();
   for (int p : {L_ENC_A, L_ENC_B, R_ENC_A, R_ENC_B}) pinMode(p, INPUT);
   esp_log_level_set("gpio", ESP_LOG_NONE);          // PCNT tries pull-ups on input-only pins: harmless
   left.unit = makeEncoder(L_ENC_A, L_ENC_B);
@@ -328,11 +506,24 @@ void loop() {
     if ((int32_t)(now - next_control_us) > (int32_t)CONTROL_US) next_control_us = now + CONTROL_US;  // fell behind
     left.measure(); right.measure();
     if (mode == SPEED) { left.control(CONTROL_US / 1e6f); right.control(CONTROL_US / 1e6f); }
+    tilt.update(CONTROL_US / 1e6f);
+    if (batt.update(millis())) {
+      if (batt.state == 'L') sendError("battery low, recharge soon");
+      if (batt.state == 'C') sendError(batt.cutoff ? "battery critical, motors stopped" : "battery critical");
+    }
+    if (mode == LOWBATT && (batt.state != 'C' || !batt.cutoff)) mode = IDLE;
+    else if (mode != LOWBATT && batt.state == 'C' && batt.cutoff) stopAll(LOWBATT);
   }
 
   if (telemetry_ms && millis() - last_tel_ms >= telemetry_ms) {
     last_tel_ms += telemetry_ms;
     if (millis() - last_tel_ms > telemetry_ms) last_tel_ms = millis();
     sendTelemetry();
+  }
+
+  static uint32_t last_batt_ms = 0;
+  if (BATT_SENSE_FITTED && telemetry_ms && millis() - last_batt_ms >= 1000) {
+    last_batt_ms = millis();
+    sendBatteryLine();
   }
 }

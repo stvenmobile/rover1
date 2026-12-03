@@ -21,9 +21,10 @@ have been tested.
 | Motor controller | emakefun Maker-ESP32-Pro (ESP32-D0WD-V3, 4 MB flash, CH340 USB serial), schematic in `docs/` | working |
 | Motor drivers | RZ7889 H-bridges on the board (3 A continuous, 18 V max) | working |
 | Motors | 2x JGB37-520, 12 V, 110 rpm, 90:1 gearbox, Hall encoders (11 pulses/rev) | working |
-| Wheels | 2x rubber drive wheels, measured 87.6 mm diameter x 31.6 mm wide (sold as 85 mm); 221 mm apart, tyre centre to centre; rear caster | working |
+| Wheels | 2x 85 mm rubber drive wheels, rear caster | working |
 | Lidar | Slamtec RPLidar A1 | planned (deck 3, already in the chassis file) |
 | Camera | Raspberry Pi Camera v2.1 (IMX219) | on board, not yet used by the new software |
+| Camera tilt | Corona DS-929MG micro servo on servo header JP12 (GPIO 32, 5 V from the board) | designed 2026-11-26, not yet built |
 | Power | 12 V for the motors; 19 V buck-boost regulator for the Orin | bench supply used for testing |
 
 ### Chassis
@@ -89,7 +90,7 @@ One PlatformIO project, with one environment per program:
 | Environment | Source | Purpose | Status |
 | :--- | :--- | :--- | :--- |
 | `motor_test` | `src/motor_test/` | Bench test: run each wheel, sweep PWM settings, read encoders | working (v1.0.11) |
-| `llc` | `src/llc/` | Low-level controller used with ROS (see below) | in progress (v0.1.0, not yet tested) |
+| `llc` | `src/llc/` | Low-level controller used with ROS (see below) | v0.2.0 (0.1.0 bench-tested; tilt servo added) |
 
 Shared code is in `lib/rover_hw/` (pins, directions, PWM settings, drive-train constants).
 Platform: pioarduino 55.03.39 (Arduino-ESP32 3.3.9 / ESP-IDF 5.5.4).
@@ -119,20 +120,23 @@ list is in the file's header.
 - Text commands with an optional NMEA-style checksum (`*HH`), so they can also be typed by hand:
   `V <left> <right>` (counts/s), `P` (open-loop %), `S` stop, `Z` zero counts, `K` gains,
   `W` watchdog, `T` telemetry rate, `I` info.
+- Camera tilt (v0.2.0): `C <deg> [<deg/s>]` sets the tilt (0 = level, + = up, limited to +-25 deg),
+  `C` alone reports it, `U <us>` sends a raw servo pulse for calibration. Constants in `rover_hw.h`.
 
-### ROS 2 on the Jetson (`ros2/`, in progress)
+### Camera tilt mount (`hardware/cad/tilt/`)
 
-Two colcon packages for ROS 2 Humble; setup, first run and calibration steps are in `ros2/README.md`.
+A frame screws onto the OUTSIDE of the front mask (between the two standoff columns) through the
+two holes the old lens holder used; the camera sits 14.3 mm right of the mask centre (seen from the
+front) in a cradle that pivots 19 mm in front of the mask on the servo (one side) and an M3 screw
+(other side, M3 x 12 countersunk). `tilt_cover.stl` is a protective hood held by two M3 countersunk
+screws into the cheeks; its window clears the full field of view up to the +-25 deg firmware limit. `tilt_mount.py` generates the STLs (servo dimensions from the DS-929MG STEP model, checked against calipers); the ribbon passes
+through a 21 x 7 mm slot (`mask_RaspberryPiCameraV2_tilt.stl`, or file the old hole wider).
 
-| Package | Purpose | Status |
-| :--- | :--- | :--- |
-| `rover1_hardware` | ros2_control hardware interface for the llc firmware over USB serial | v0.1.0, tested against a simulated ESP32 only |
-| `rover1_bringup` | URDF, `diff_drive_controller` config, launch files, gamepad teleop, udev rule | v0.1.0, as above |
+### ROS 2 on the Jetson (planned)
 
-`ros2/tools/fake_llc.py` pretends to be the ESP32, so the ROS side can be tested without the robot.
-
-Plan, in order:
-1. **Differential drive.** `cmd_vel` drives the robot; wheel odometry is published. (in progress)
+In order:
+1. **Differential drive.** A ros2_control hardware interface for the ESP32, with
+   `diff_drive_controller`, URDF and teleop. `cmd_vel` drives the robot; wheel odometry is published.
 2. **Lidar.** Print the lidar deck (layer 3); `rplidar_ros` publishing `/scan`.
 3. **Mapping.** `slam_toolbox` to build a map of the house.
 4. **Navigation.** Nav2 localising on the saved map and driving to named places.
@@ -142,28 +146,30 @@ ROS networking will use a Fast DDS discovery server, so rover1 can later talk to
 
 ### Camera web page (planned)
 
-Publish camera images to a web page served from the Jetson. `src/rover_stream.py` (on the
-`archive/pre-ros` branch) streams camera frames with Flask and is a possible starting point.
+Publish camera images to a web page served from the Jetson. `src/rover_stream.py` (from the
+earlier design) streams camera frames with Flask and is a possible starting point.
 
 ---
 
-## Earlier design (archived)
+## Earlier design (to be archived)
 
-The pre-ROS code is no longer on `main`. It is kept, with its full history, on the branch
-`archive/pre-ros` and the tag `pre-ros-archive`:
+These are from the pre-ROS design and are not part of the current plan. They stay in the repo
+until the replacements work, then move to an archive folder.
 
-- `firmware/Rover1_LLC/`, `firmware/Calibrate_Encoder/`: Arduino sketches for the old controller
-  (encoders, VL53L1X distance sensors through the TCA9548A multiplexer, BNO085 IMU).
-- `src/`, `start_rover.sh`: Python serial broker, Flask camera stream, joystick teleop and voice
-  commands. Their constants (1980 counts/rev, 65 mm wheels) are out of date.
+- `firmware/Rover1_LLC/`, `firmware/Calibrate_Encoder/`, `firmware/libraries/`: Arduino sketches
+  and libraries for the old controller (encoders, distance sensors, IMU).
+- `src/`, `start_rover.sh`: Python serial broker, camera stream, joystick teleop and voice
+  commands. Voice control is dropped.
+- The board's TCA9548A multiplexer, VL53L1X distance sensors and BNO085 IMU were used by the old
+  firmware. The IMU may be added back later to improve odometry for navigation.
 
-The IMU may come back later to improve odometry for navigation.
+---
 
 ## Change history
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
-| 2.3.0 | 2026-11-26 | Repo restarted: pre-ROS code moved to the `archive/pre-ros` branch. ROS 2 packages added in `ros2/`. Measured wheel size and separation. |
+| 2.3.0 | 2026-11-26 | Camera tilt servo: llc v0.2.0 `C`/`U` commands, tilt mount CAD. |
 | 2.2.0 | 2026-11-25 | Low-level controller firmware v0.1.0 described (in progress). |
 | 2.1.0 | 2026-11-24 | Chassis section: credit to Weddell 2 (pokpong) and the jbowling remix, layer layout from `hardware/cad/rover1.3mf`, lidar deck noted as planned. |
 | 2.0.0 | 2026-11-24 | Rewritten for the current goals (ROS differential drive, lidar navigation, camera web page). Speech and voice commands removed. Confirmed wiring, motor measurements and the new PlatformIO firmware added; the earlier design is marked for archiving. |

@@ -143,4 +143,11 @@
     </joint>
   </ros2_control>
 
+  <link name="laser"/>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="laser"/>
+    <origin xyz="-0.035 0 0.210" rpy="0 0 0"/>
+  </joint>
+
 </robot>
