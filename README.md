@@ -120,17 +120,24 @@ list is in the file's header.
 - Text commands with an optional NMEA-style checksum (`*HH`), so they can also be typed by hand:
   `V <left> <right>` (counts/s), `P` (open-loop %), `S` stop, `Z` zero counts, `K` gains,
   `W` watchdog, `T` telemetry rate, `I` info.
-- Camera tilt (v0.2.0): `C <deg> [<deg/s>]` sets the tilt (0 = level, + = up, limited to +-25 deg),
-  `C` alone reports it, `U <us>` sends a raw servo pulse for calibration. Constants in `rover_hw.h`.
+- Camera tilt (v0.2.0, limits updated in v0.3.1): `C <deg> [<deg/s>]` sets the tilt (0 = level, + = up,
+  limited to -40..+40 deg), `C` alone reports it, `U <us>` sends a raw servo pulse (1000..2000 us) for
+  calibration. The servo goes to 1500 us (level) at power-up. Constants in `rover_hw.h`.
 
 ### Camera tilt mount (`hardware/cad/tilt/`)
 
-A frame screws onto the OUTSIDE of the front mask (between the two standoff columns) through the
-two holes the old lens holder used; the camera sits 14.3 mm right of the mask centre (seen from the
-front) in a cradle that pivots 19 mm in front of the mask on the servo (one side) and an M3 screw
-(other side, M3 x 12 countersunk). `tilt_cover.stl` is a protective hood held by two M3 countersunk
-screws into the cheeks; its window clears the full field of view up to the +-25 deg firmware limit. `tilt_mount.py` generates the STLs (servo dimensions from the DS-929MG STEP model, checked against calipers); the ribbon passes
-through a 21 x 7 mm slot (`mask_RaspberryPiCameraV2_tilt.stl`, or file the old hole wider).
+v6.3 (2026-12-03). A frame screws onto the OUTSIDE of the front mask (between the two standoff columns)
+through the two holes the old lens holder used; the camera sits 14.3 mm right of the mask centre (seen
+from the front) on a cradle that pivots 19 mm in front of the mask. One side is driven by the servo
+(DS-929MG through the frame window, tabs on M3 self-tapping screws). The other side turns in a 608ZZ
+bearing pressed into the frame's right cheek; a printed hollow sleeve (`tilt_pivot_sleeve.stl`) goes
+through the bearing into a socket in the cradle and is glued there (not to the bearing), and a
+screwdriver up to ~5.4 mm reaches the horn screw through it. The camera board mounts on standoffs on
+the front of the cradle plate. `tilt_cover.stl` is a protective hood held by two M3 screws. Assemble
+with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradle.stl`,
+`tilt_frame.stl`, `tilt_cover.stl` and `tilt_pivot_sleeve.stl` and checks clearances over the tilt
+range (servo model from `hardware/vitamins/servo_DS-929MG_ref.stl`). The ribbon passes through a slot
+in `mask_RaspberryPiCameraV2_tilt.stl`. Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
 
 ### ROS 2 on the Jetson (planned)
 

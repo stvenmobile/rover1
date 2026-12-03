@@ -26,3 +26,4 @@ ros2/install/
 ros2/log/
 # --- Private reference files (vendor models, screenshots): never committed ---
 hardware/vitamins/
+hardware/prototypes
