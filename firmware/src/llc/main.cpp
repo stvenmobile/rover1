@@ -22,7 +22,7 @@
     C <deg> [<deg/s>]     camera tilt angle (0 = level, + = up), limited to TILT_MIN_DEG..TILT_MAX_DEG.
                           Moves at TILT_SPEED_DPS unless a speed (1..600 deg/s) is given. C alone reports.
                           The camera is not affected by S or the watchdog: it holds its last angle.
-    U <us>                raw tilt servo pulse, 800..1800 us, for calibration (see rover_hw.h). C ends it.
+    U <us>                raw tilt servo pulse, 1000..2000 us, for calibration (see rover_hw.h). C ends it.
     B                     battery report (A line below)
     B OFF | B ON          low-battery motor cutoff off / on (on at every boot)
     B CAL <volts>         calibrate: the pack measures <volts> on a meter right now. Saved in flash.
@@ -56,10 +56,11 @@
   Battery: GPIO 32 (JP12) through a 100k/22k divider (rover_hw.h). One ADC sample per control tick, filtered
   with a ~0.5 s time constant.
 
-  Version 0.3.0 - created 2026-11-25, last modified 2026-12-02
+  Version 0.3.1 - created 2026-11-25, last modified 2026-12-03
   History:
+    0.3.1  2026-12-03  Tilt center 1500 us (boot = level), C limits -40..+40, U 1000..2000
     0.3.0  2026-12-02  Battery voltage: B line once a second, B command, low/critical E lines, motors stop
-                       at critical (mode B). U range 800..1800 us, tilt limits -40..+60 deg,
+                       at critical (mode B). U range 1000..2000 us, tilt limits -40..+40 deg (level = 1500 us),
                        tilt servo moved to JP14 / GPIO 33 (rover_hw 1.3).
                        T line unchanged.
     0.2.0  2026-11-26  Camera tilt servo: C (angle, optional speed) and U (raw pulse) commands; tilt in I.
@@ -74,7 +75,7 @@
 #include <rover_hw.h>
 
 #define FW_NAME    "rover1 llc"
-#define FW_VERSION "0.3.0"
+#define FW_VERSION "0.3.1"
 
 using namespace rover;
 

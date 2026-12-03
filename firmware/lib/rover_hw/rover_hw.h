@@ -23,8 +23,11 @@
                                    +--[100 nF]--+
   12.6 V (full 3S) -> 2.27 V at the pin. VIN is after the power switch K1, so it reads 0 on USB power.
 
-  Version 1.3.0 - created 2026-11-24, last modified 2026-12-02
+  Version 1.3.1 - created 2026-11-24, last modified 2026-12-03
   History:
+    1.3.1  2026-12-03  v6 tilt cradle: level back at 1500 us (servo centred at boot = level), limits -40..+40 deg
+                       (1100..1900 us; the v6 cradle touches the frame above ~+45 and the cover below ~-45),
+                       U range 1000..2000 us. BATT_SENSE_FITTED false until the divider is wired.
     1.3.0  2026-12-02  Battery sense divider on GPIO 32 (JP12), tilt servo moved to JP14 (GPIO 33). Tilt range widened to
                        -40..+60 deg (800..1800 us).
     1.2.1  2026-12-02  Tilt calibrated: level at 1200 us; limits -20 deg (1000 us) to +60 deg (1800 us).
@@ -69,20 +72,20 @@ constexpr float MAX_COUNTS_PER_S = 6800.0f; // measured at 100 %, 12 V, wheels o
 
 // camera tilt servo (Corona DS-929MG; DFRobot SER0011 also fits). Angle 0 = camera level, + = up.
 // Calibrate after assembly: send U <us> until the camera is level, put that value in TILT_CENTER_US,
-// then check that C -40 / C 60 reach the limits; adjust TILT_US_PER_DEG (and TILT_INVERT if up is down).
+// then check that C -40 / C 40 reach the limits; adjust TILT_US_PER_DEG (and TILT_INVERT if up is down).
 constexpr int   TILT_PIN = 33;              // servo header JP14 (was JP12 / GPIO 32 until rover_hw 1.3)
-constexpr float TILT_CENTER_US = 1200.0f;   // pulse for a level camera (measured 2026-12-02)
+constexpr float TILT_CENTER_US = 1500.0f;   // pulse for a level camera (v6 cradle assembled with the servo at 1500)
 constexpr float TILT_US_PER_DEG = 10.0f;    // typical micro servo: ~1000 us for ~100 deg
 constexpr bool  TILT_INVERT = false;        // true if a bigger pulse tilts the camera down
-constexpr float TILT_MIN_DEG = -40.0f;      // 800 us, looking down (widened 2026-12-02, was -20)
-constexpr float TILT_MAX_DEG = 60.0f;       // 1800 us, looking almost straight up
+constexpr float TILT_MIN_DEG = -40.0f;      // 1100 us, looking down (v6 cradle hits the cover near -45)
+constexpr float TILT_MAX_DEG = 40.0f;       // 1900 us, looking up (v6 cradle hits the frame near +45)
 constexpr float TILT_SPEED_DPS = 90.0f;     // default slew rate, deg/s
-constexpr float TILT_RAW_MIN_US = 800.0f;   // U command range (calibration pulses)
-constexpr float TILT_RAW_MAX_US = 1800.0f;
+constexpr float TILT_RAW_MIN_US = 1000.0f;   // U command range (calibration pulses)
+constexpr float TILT_RAW_MAX_US = 2000.0f;
 
 // battery: 3S LiPo on VIN, measured through the divider above. Set BATT_SENSE_FITTED false if the
 // divider is not wired (GPIO 32 would float and could read anything).
-constexpr bool  BATT_SENSE_FITTED = true;
+constexpr bool  BATT_SENSE_FITTED = false;   // set true once the 100k/22k divider is wired to GPIO 32
 constexpr int   BATT_PIN = 32;              // servo header JP12 signal pin, ADC1 channel 4
 constexpr float BATT_DIVIDER = (100.0f + 22.0f) / 22.0f;   // VIN / pin voltage; fine-tune with "B CAL <V>"
 constexpr int   BATT_CELLS = 3;
