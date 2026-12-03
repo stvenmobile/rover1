@@ -24,5 +24,5 @@ Thumbs.db
 ros2/build/
 ros2/install/
 ros2/log/
-hardware/vitamins/*.stp
-hardware/vitamins/*.stp
+# --- Private reference files (vendor models, screenshots): never committed ---
+hardware/vitamins/
