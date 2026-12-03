@@ -37,8 +37,8 @@ for low-cost gear motors with encoders; Jason Bowling's
 [build write-up](https://medium.com/swlh/building-an-inexpensive-3-d-printed-ros-robot-625ac7766f4a)
 has assembly notes.
 
-The print file is `hardware/cad/rover1.3mf` (Bambu Studio, 2024-07-29). It holds the parts as meshes,
-which can also serve as visual meshes in the URDF.
+Parts are printed individually from the STL files in `hardware/cad/` (the old composite
+`rover1.3mf` print file was removed; it is still in git history).
 
 Each deck is two half-plates (98 x 196 mm each), joined where their straight-edge tabs overlap,
 giving a deck about 196 mm square. The original design spaces the decks with 50 mm PCB standoffs.
@@ -137,7 +137,7 @@ the front of the cradle plate. `tilt_cover.stl` is a protective hood held by two
 with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradle.stl`,
 `tilt_frame.stl`, `tilt_cover.stl` and `tilt_pivot_sleeve.stl` and checks clearances over the tilt
 range (servo model from `hardware/vitamins/servo_DS-929MG_ref.stl`). The ribbon passes through a slot
-in `mask_RaspberryPiCameraV2_tilt.stl`. Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
+in `hardware/cad/deck/mask_RaspberryPiCameraV2_tilt.stl`. Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
 
 ### ROS 2 on the Jetson (planned)
 

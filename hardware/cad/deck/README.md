@@ -39,7 +39,7 @@ the deck is 180 x 196 x 7 mm, corner posts to 12 mm), with an Orin Nano Develope
   (`step_to_parts.py` makes `jetson_parts.stl` from it, used for the pockets and the clash check).
 
 Regenerate: `python3 step_to_parts.py <stp> jetson_parts.stl` then
-`python3 jetson_deck.py . ../base_RplidarA1_A.STL ../base_RplidarA1_B.STL jetson_parts.stl`
+`python3 jetson_deck.py . base_RplidarA1_A.STL base_RplidarA1_B.STL jetson_parts.stl`
 (needs numpy, trimesh, manifold3d, shapely, cadquery-ocp).
 
 ## Lidar shelf (for later)
