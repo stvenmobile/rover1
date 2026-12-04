@@ -2,14 +2,20 @@
 
 A two-wheel differential-drive robot with a Jetson Orin Nano and an ESP32 motor controller.
 
-**Current goals:**
-1. Drive it from ROS 2 as a standard differential-drive robot (`cmd_vel` in, odometry out).
-2. Build towards precise navigation: an RPLidar A1 for mapping and localisation, then
-   navigation to known places.
-3. Publish camera images to a web page.
+**Status (2026-12-04):** all the hardware is built and working. The rover drives from ROS 2
+(`cmd_vel` in, wheel odometry out), the lidar publishes `/scan`, the battery is monitored, and a web
+page on the Jetson shows the camera and drives the rover. Mapping and navigation are in progress, with
+RViz on a separate Ubuntu workstation.
 
-Each item is described below as **working**, **in progress** or **planned**. Only working items
-have been tested.
+| Goal | Status |
+| :--- | :--- |
+| Drive from ROS 2 as a standard differential-drive robot | **working**, odometry floor-calibrated |
+| Gamepad and keyboard teleop | **working** (Logitech F710) |
+| Camera web page with driving, camera tilt and battery | **working**, see [Web page](#web-page) |
+| Lidar mapping (slam_toolbox) and navigation to named places (Nav2) | **in progress** |
+
+Each item below is described as **working**, **in progress** or **planned**. Only working items have
+been tested.
 
 ---
 
@@ -17,15 +23,18 @@ have been tested.
 
 | Part | Details | Status |
 | :--- | :--- | :--- |
-| Main computer | NVIDIA Jetson Orin Nano 8 GB, JetPack 6.2.1, Ubuntu 22.04 (ROS 2 Humble) | on board |
-| Motor controller | emakefun Maker-ESP32-Pro (ESP32-D0WD-V3, 4 MB flash, CH340 USB serial), schematic in `docs/` | working |
+| Main computer | NVIDIA Jetson Orin Nano Super dev kit 8 GB, JetPack 6.2.1, Ubuntu 22.04, ROS 2 Humble | working |
+| Motor controller | emakefun Maker-ESP32-Pro (ESP32-D0WD-V3, 4 MB flash, CH340 USB serial to the Jetson as `/dev/rover1_llc`), schematic in `docs/` | working, llc firmware 0.3.2 |
 | Motor drivers | RZ7889 H-bridges on the board (3 A continuous, 18 V max) | working |
 | Motors | 2x JGB37-520, 12 V, 110 rpm, 90:1 gearbox, Hall encoders (11 pulses/rev) | working |
-| Wheels | 2x 85 mm rubber drive wheels, rear caster | working |
-| Lidar | Slamtec RPLidar A1 | planned (deck 3, already in the chassis file) |
-| Camera | Raspberry Pi Camera v2.1 (IMX219) | on board, not yet used by the new software |
-| Camera tilt | Corona DS-929MG micro servo on servo header JP12 (GPIO 32, 5 V from the board) | designed 2026-11-26, not yet built |
-| Power | 12 V for the motors; 19 V buck-boost regulator for the Orin | bench supply used for testing |
+| Wheels | 2x 87.6 mm rubber drive wheels (221 mm apart, centre to centre), rear caster | working |
+| Lidar | Slamtec RPLidar A1 on the printed Jetson/lidar deck (`/dev/rplidar`, `/scan` at about 7 Hz) | working |
+| Camera | Wide-angle IMX219 module on the Jetson's CSI port, mounted upside down (flipped in software) | working |
+| Camera tilt | Corona DS-929MG servo on header JP14 (jack 33, GPIO 33), v6.3 cradle with a 608ZZ pivot. Level at 1500 us, -30..+40 deg | working |
+| Battery monitor | 100k/22k divider from VIN to GPIO 32 (jack 32), calibrated with `B CAL` | working |
+| Power | 3S LiPo feeds the ESP32 board (motors, 5 V servo rail); 19 V buck-boost regulator for the Orin (about 5 W idle) | working |
+| Gamepad | Logitech F710 in X mode (MODE light off), receiver on the Jetson | working |
+| Workstation | Ubuntu 22.04 VM with ROS 2 Humble desktop for RViz, same network and `ROS_DOMAIN_ID` | working |
 
 ### Chassis
 
@@ -49,10 +58,10 @@ The front and back "masks" (148 x 54.5 mm) fill the gap between two decks and ca
 | 1 (bottom) | `motorPlate-dual` x2 | Motors and batteries underneath; buck converter and ESP32 on top | built |
 | 1 to 2 | `mask_pi_camera_modified` (front), `mask_template_modified` (back) | Camera at the front | built |
 | 2 | `base_RaspberryPi_B` x2 | Jetson Orin Nano | built |
-| 3 (top) | `base_RplidarA1_A` + `base_RplidarA1_B` | RPLidar A1 (`lidar_serial_housing` holds its USB adapter) | planned |
+| 3 (top) | `deck_jetson_v4` + lidar plate (`hardware/cad/deck/`) | Jetson Orin Nano and RPLidar A1 | built |
 
-Before printing layer 3: measure the height of the Orin Nano's heatsink and fan above deck 2 (the
-original 50 mm spacing was set for a Jetson Nano), and check the lidar holes against the A1.
+The lidar sits 35 mm behind the axle with its scan plane 210 mm above the floor (the `laser` link in
+the URDF). See `hardware/cad/deck/README.md` for the deck versions.
 
 ### Motor wiring (confirmed)
 
@@ -90,7 +99,7 @@ One PlatformIO project, with one environment per program:
 | Environment | Source | Purpose | Status |
 | :--- | :--- | :--- | :--- |
 | `motor_test` | `src/motor_test/` | Bench test: run each wheel, sweep PWM settings, read encoders | working (v1.0.11) |
-| `llc` | `src/llc/` | Low-level controller used with ROS (see below) | v0.2.0 (0.1.0 bench-tested; tilt servo added) |
+| `llc` | `src/llc/` | Low-level controller used with ROS (see below) | working, v0.3.2 |
 
 Shared code is in `lib/rover_hw/` (pins, directions, PWM settings, drive-train constants).
 Platform: pioarduino 55.03.39 (Arduino-ESP32 3.3.9 / ESP-IDF 5.5.4).
@@ -106,13 +115,16 @@ The motor test prints its version and build time at startup. Commands: `l`/`r`/`
 right or both wheels forward (capitals for backward), `+`/`-` change power, `w` sweeps both
 wheels over all PWM frequencies and powers, `c` shows live encoder counts, and `?` lists the rest.
 
-A full backup of the board's original firmware is in `rover1_esp32_backup.bin`. To restore it:
-`esptool write-flash 0 rover1_esp32_backup.bin`.
+**Flashing without taking the rover apart.** The ESP32 stays plugged into the Jetson, so the usual
+route is: in VS Code PlatformIO select **env:llc** and press **Build** (not Upload), copy
+`firmware/.pio/build/llc/firmware.bin` and `tools/flash_llc.sh` to the Jetson with scp, stop the rover
+launch, and run `bash ~/flash_llc.sh`. It writes only the app partition, then prints the board's `I`,
+`B` and `C` replies and turns telemetry back on. It needs `sudo apt install esptool` once (pip's
+esptool install loops on Ubuntu 22.04's old pip).
 
-### Low-level controller firmware (in progress)
+### Low-level controller firmware (working)
 
-`src/llc/main.cpp` v0.1.0, written 2026-11-25, not yet tested on the robot. The full command
-list is in the file's header.
+`src/llc/main.cpp` v0.3.2. The full command list is in the file's header.
 
 - Per-wheel speed control at 100 Hz: PI plus feedforward taken from the motor_test sweep.
 - Watchdog: the motors stop if no `V` or `P` command arrives for 300 ms (adjustable with `W`).
@@ -120,9 +132,14 @@ list is in the file's header.
 - Text commands with an optional NMEA-style checksum (`*HH`), so they can also be typed by hand:
   `V <left> <right>` (counts/s), `P` (open-loop %), `S` stop, `Z` zero counts, `K` gains,
   `W` watchdog, `T` telemetry rate, `I` info.
-- Camera tilt (v0.2.0, limits updated in v0.3.1): `C <deg> [<deg/s>]` sets the tilt (0 = level, + = up,
-  limited to -40..+40 deg), `C` alone reports it, `U <us>` sends a raw servo pulse (1000..2000 us) for
-  calibration. The servo goes to 1500 us (level) at power-up. Constants in `rover_hw.h`.
+- Camera tilt: `C <deg> [<deg/s>]` sets the tilt (0 = level, + = up, limited to -30..+40 deg),
+  `C` alone reports it, `U <us>` sends a raw servo pulse (1000..2000 us) for calibration. The servo
+  goes to 1500 us (level) at power-up.
+- Battery: a `B,<mV>,<state>,<cutoff>` line once a second. Below 3.5 V/cell it warns; below 3.3 V/cell
+  for 3 s it stops the motors until the pack recovers (`B OFF` overrides). `B` reports, `B CAL <volts>`
+  calibrates against a meter.
+- By hand: `miniterm /dev/rover1_llc 115200` with the rover launch stopped. Send `T 0` to quiet the
+  telemetry, and `T 20` before you leave, or the ROS driver won't start.
 
 ### Camera tilt mount (`hardware/cad/tilt/`)
 
@@ -139,36 +156,78 @@ with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradl
 range (servo model from `hardware/vitamins/servo_DS-929MG_ref.stl`). The ribbon passes through a slot
 in `hardware/cad/deck/mask_RaspberryPiCameraV2_tilt.stl`. Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
 
-### ROS 2 on the Jetson (planned)
+### ROS 2 on the Jetson (`ros2/`)
 
-In order:
-1. **Differential drive.** A ros2_control hardware interface for the ESP32, with
-   `diff_drive_controller`, URDF and teleop. `cmd_vel` drives the robot; wheel odometry is published.
-2. **Lidar.** Print the lidar deck (layer 3); `rplidar_ros` publishing `/scan`.
-3. **Mapping.** `slam_toolbox` to build a map of the house.
-4. **Navigation.** Nav2 localising on the saved map and driving to named places.
+The workspace is `~/rover1/ros2` on the Jetson (this repo is checked out at `~/rover1`). Packages:
 
-ROS networking will use a Fast DDS discovery server, so rover1 can later talk to other robots
-(such as Piper) without relying on multicast discovery.
+| Package | What | Status |
+| :--- | :--- | :--- |
+| `rover1_hardware` | ros2_control hardware interface for the ESP32. Also `/camera_tilt` (Float32, deg) in, `/camera_tilt/state` and `/battery_state` out | working |
+| `rover1_bringup` | URDF, `diff_drive_controller` config (wheel radius 0.0411 m and separation 0.205 m, floor-calibrated), launch files, F710 teleop config, udev rules | working |
+| `rover1_web` | The web page below | working |
 
-### Camera web page (planned)
+```bash
+cd ~/rover1 && git pull
+cd ros2 && colcon build && source install/setup.bash
+ros2 launch rover1_bringup rover1.launch.py              # add teleop:=joy for the F710
+```
 
-Publish camera images to a web page served from the Jetson. `src/rover_stream.py` (from the
-earlier design) streams camera frames with Flask and is a possible starting point.
+Guides: `ros2/README.md` (packages), `ros2/BRINGUP.md` (first bring-up and odometry calibration),
+`ros2/SLAM.md` (first map), `ros2/WEB.md` (web page details).
+
+Roadmap:
+1. **Differential drive**: working.
+2. **Lidar**: working (`rplidar_ros`, `/scan`).
+3. **Mapping**: in progress. `slam_toolbox` on the Jetson, RViz on the workstation (see `ros2/SLAM.md`).
+4. **Navigation**: planned. Nav2 localising on the saved map and driving to named places.
+
+ROS networking uses default DDS discovery with a shared `ROS_DOMAIN_ID`. A Fast DDS discovery server
+is planned, so rover1 can later talk to other robots (such as Piper) without relying on multicast.
+
+### Web page
+
+A page served from the Jetson to drive the rover and see what it sees, from a phone or a PC on the same
+network.
+
+![web page](docs/web_page.png)
+
+Start the rover first, then the page, in a second terminal:
+```bash
+ros2 launch rover1_bringup rover1.launch.py
+ros2 launch rover1_web web.launch.py
+```
+Then open `http://<jetson address>:8080`.
+
+- **Camera**: live MJPEG stream (640x480, 15 fps) from the IMX219 through `nvarguscamerasrc`, using the
+  full field of view and flipped because the camera is mounted upside down. The camera only runs while
+  someone is watching, and stops 5 s after the last viewer leaves.
+- **Driving**: a drag joystick (up = forward), WASD or arrow keys, Shift for full speed, and a speed
+  slider. Full stick is 0.30 m/s and 2.0 rad/s (`max_linear:=` and `max_angular:=` change it).
+- **Camera tilt**: ▲ / ▼ in 5 deg steps, a slider, and a level button. R / F / L on the keyboard. A
+  marker on the video shows the angle.
+- **Battery**: voltage, volts per cell, a rough percentage, and a warning colour when it is low.
+- **STOP** button, and Space on the keyboard.
+- **Status chips** show the connection, camera frame rate, and whether the ROS driver is listening.
+
+Safety:
+- **Deadman stop.** The page sends a drive command 10 times a second while a control is held. If none
+  arrives for 0.4 s (tab closed, wifi dropped, phone locked), the node publishes a stop. Switching tabs
+  or windows also stops. The diff_drive `cmd_vel_timeout` (0.5 s) and the ESP32 watchdog (0.3 s) are
+  the next layers.
+- When the page is idle it publishes nothing, so the gamepad keeps working alongside it.
+- **No password.** Anyone on your network who opens the page can drive the rover. Only run it on a
+  network you trust, and don't forward port 8080 from your router.
+
+Options: `port:=`, `width:=` / `height:=`, `fps:=`, and `camera:=test` (a test pattern, no camera
+needed). Troubleshooting is in `ros2/WEB.md`.
 
 ---
 
-## Earlier design (to be archived)
+## Earlier design (archived)
 
-These are from the pre-ROS design and are not part of the current plan. They stay in the repo
-until the replacements work, then move to an archive folder.
-
-- `firmware/Rover1_LLC/`, `firmware/Calibrate_Encoder/`, `firmware/libraries/`: Arduino sketches
-  and libraries for the old controller (encoders, distance sensors, IMU).
-- `src/`, `start_rover.sh`: Python serial broker, camera stream, joystick teleop and voice
-  commands. Voice control is dropped.
-- The board's TCA9548A multiplexer, VL53L1X distance sensors and BNO085 IMU were used by the old
-  firmware. The IMU may be added back later to improve odometry for navigation.
+The pre-ROS code (Arduino sketches, Python serial broker, Flask camera stream, voice commands) is on
+the `archive/pre-ros` branch. The board's TCA9548A multiplexer, VL53L1X distance sensors and BNO085 IMU
+were used by that design. The IMU may come back later to improve odometry for navigation.
 
 ---
 
@@ -176,6 +235,7 @@ until the replacements work, then move to an archive folder.
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
+| 3.0.0 | 2026-12-04 | All hardware built and working. Status of every part updated (wide-angle IMX219, tilt -30..+40, lidar deck, battery monitor, 3S LiPo). ROS 2 packages, web page section, flashing through the Jetson, llc 0.3.2. Mapping in progress with an RViz workstation. |
 | 2.3.0 | 2026-11-26 | Camera tilt servo: llc v0.2.0 `C`/`U` commands, tilt mount CAD. |
 | 2.2.0 | 2026-11-25 | Low-level controller firmware v0.1.0 described (in progress). |
 | 2.1.0 | 2026-11-24 | Chassis section: credit to Weddell 2 (pokpong) and the jbowling remix, layer layout from `hardware/cad/rover1.3mf`, lidar deck noted as planned. |
