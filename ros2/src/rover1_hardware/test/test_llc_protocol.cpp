@@ -54,3 +54,27 @@ TEST(LlcProtocol, RejectsMalformedTelemetry)
   EXPECT_FALSE(parse_telemetry("T,1,x,3,4,5,6,7,V").has_value());
   EXPECT_FALSE(parse_telemetry("I,rover1 llc,0.1.0,a,b,c,d,e,f").has_value());
 }
+
+TEST(LlcProtocol, ParsesBattery)
+{
+  const auto body = unframe(frame("B,11834,L,1"));
+  ASSERT_TRUE(body.has_value());
+  const auto b = parse_battery(*body);
+  ASSERT_TRUE(b.has_value());
+  EXPECT_DOUBLE_EQ(b->volts, 11.834);
+  EXPECT_EQ(b->state, 'L');
+  EXPECT_TRUE(b->cutoff);
+  EXPECT_FALSE(parse_battery("B,11834,Q,1").has_value());
+  EXPECT_FALSE(parse_battery("B,x,N,1").has_value());
+  EXPECT_FALSE(parse_battery("B,11834,N").has_value());
+  EXPECT_FALSE(parse_battery("T,1,2,3,4,5,6,7,V").has_value());
+}
+
+TEST(LlcProtocol, LipoFraction)
+{
+  EXPECT_DOUBLE_EQ(lipo_cell_fraction(3.0), 0.0);
+  EXPECT_DOUBLE_EQ(lipo_cell_fraction(4.2), 1.0);
+  EXPECT_DOUBLE_EQ(lipo_cell_fraction(4.3), 1.0);
+  EXPECT_NEAR(lipo_cell_fraction(3.77), 0.5, 1e-9);
+  EXPECT_NEAR(lipo_cell_fraction(3.75), 0.45, 1e-9);
+}

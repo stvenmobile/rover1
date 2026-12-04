@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>rover1</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #181d23; --line: #2a313a; --text: #e6e9ed; --muted: #8b95a1;
+    --accent: #4aa3ff; --ok: #3ccf7a; --warn: #f5b041; --bad: #ff5c5c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: .5px; }
+  .chip { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .chip.ok { color: var(--ok); border-color: #2c5b40; }
+  .chip.warn { color: var(--warn); border-color: #6b5427; }
+  .chip.bad { color: var(--bad); border-color: #6e3333; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; padding: 14px 16px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 10px 12px; gap: 10px; }
+    #pad { width: 170px !important; height: 170px !important; } #knob { width: 56px !important; height: 56px !important; }
+    .tiltbox input[type=range] { height: 100px; } .keys { display: none; } }
+  .video { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; align-self: start; border: 1px solid var(--line); }
+  .video img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .video .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 20px; pointer-events: none; }
+  .video .hud { position: absolute; left: 10px; bottom: 10px; font-size: 13px; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 6px; color: #cfd6de; }
+  .video .tiltmark { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 6px; height: 60%; background: rgba(255,255,255,.12); border-radius: 3px; }
+  .video .tiltmark i { position: absolute; left: -4px; width: 14px; height: 4px; background: var(--accent); border-radius: 2px; }
+  .controls { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .drive { display: flex; gap: 14px; align-items: center; justify-content: center; }
+  #pad { position: relative; width: 210px; height: 210px; border-radius: 50%; background: radial-gradient(circle, #1f262e 0%, #151a20 70%); border: 1px solid var(--line); touch-action: none; user-select: none; flex: none; }
+  #pad::before, #pad::after { content: ""; position: absolute; background: var(--line); }
+  #pad::before { left: 50%; top: 12px; bottom: 12px; width: 1px; }
+  #pad::after { top: 50%; left: 12px; right: 12px; height: 1px; }
+  #knob { position: absolute; width: 70px; height: 70px; left: 70px; top: 70px; border-radius: 50%; background: #2b3540; border: 2px solid #48586a; z-index: 1; transition: background .1s; }
+  #pad.active #knob { background: var(--accent); border-color: #9cccff; }
+  .tiltbox { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tiltbox input[type=range] { writing-mode: vertical-lr; direction: rtl; height: 130px; width: 28px; accent-color: var(--accent); }
+  button { font: inherit; color: var(--text); background: #232a33; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; user-select: none; }
+  button:active { background: #2f3843; }
+  .tiltbox button { width: 52px; padding: 6px 0; }
+  #stop { width: 100%; padding: 14px; font-size: 18px; font-weight: 700; background: #5a1f22; border-color: #8a2f33; color: #ffd9d9; letter-spacing: 1px; }
+  #stop:active { background: #7a2a2e; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row label { color: var(--muted); font-size: 13px; min-width: 52px; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .row output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+  .keys { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  kbd { background: #232a33; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; color: var(--text); }
+  .bat { display: flex; align-items: baseline; gap: 10px; }
+  .bat .v { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bat .sub { color: var(--muted); font-size: 13px; }
+  .bar { height: 8px; background: #232a33; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .5s; }
+  .readout { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; text-align: center; margin-top: 8px; min-height: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>rover1</h1>
+  <span id="link" class="chip">connecting…</span>
+  <span id="bat" class="chip">battery –</span>
+  <span id="cam" class="chip">camera –</span>
+  <span id="ros" class="chip">driver –</span>
+</header>
+<main>
+  <div class="video" id="video">
+    <img id="stream" alt="">
+    <div class="msg" id="vmsg">Starting camera…</div>
+    <div class="tiltmark" title="camera tilt"><i id="tiltmark"></i></div>
+    <div class="hud" id="hud">tilt 0°</div>
+  </div>
+  <div class="controls">
+    <div class="card">
+      <h2>Drive</h2>
+      <div class="drive">
+        <div id="pad" aria-label="drive joystick"><div id="knob"></div></div>
+        <div class="tiltbox">
+          <button id="tup" title="tilt up (R)">▲</button>
+          <input id="tilt" type="range" min="-30" max="40" step="1" value="0" aria-label="camera tilt">
+          <button id="tdown" title="tilt down (F)">▼</button>
+          <button id="tlevel" title="level (L)">level</button>
+        </div>
+      </div>
+      <div class="readout" id="readout">&nbsp;</div>
+      <div class="row" style="margin-top:8px">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="10" max="100" step="5" value="50">
+        <output id="speedv">50%</output>
+      </div>
+      <p class="keys">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive, <kbd>Shift</kbd> for full speed,
+        <kbd>R</kbd>/<kbd>F</kbd> tilt, <kbd>L</kbd> level, <kbd>Space</kbd> stop.</p>
+    </div>
+    <button id="stop">STOP</button>
+    <div class="card">
+      <h2>Battery</h2>
+      <div class="bat"><span class="v" id="batv">–</span><span class="sub" id="batsub">waiting for data</span></div>
+      <div class="bar"><i id="batbar"></i></div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const pad = $('pad'), knob = $('knob'), tiltIn = $('tilt'), speedIn = $('speed');
+  let tiltMin = -30, tiltMax = 40, maxLin = 0.3, maxAng = 2.0;
+
+  function post(path, body) {
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                         body: JSON.stringify(body || {}), keepalive: true })
+      .then(r => r.json()).catch(() => null);
+  }
+
+  // ---- camera stream: reconnect if it drops -------------------------------------------------
+  const img = $('stream'), vmsg = $('vmsg');
+  let streamRetry = null;
+  function startStream() {
+    clearTimeout(streamRetry);
+    vmsg.textContent = 'Starting camera…'; vmsg.style.display = 'flex';
+    img.src = '/stream.mjpg?t=' + Date.now();
+  }
+  img.onload = () => { vmsg.style.display = 'none'; };
+  img.onerror = () => {
+    vmsg.textContent = 'No camera stream. Retrying…'; vmsg.style.display = 'flex';
+    streamRetry = setTimeout(startStream, 3000);
+  };
+  startStream();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { img.src = ''; stopAll(); } else startStream();
+  });
+
+  // ---- drive: joystick + keys, sent 10x per second while active ------------------------------
+  let joy = null;               // {x, z} from the pad, -1..1, or null
+  const keys = new Set();
+  let wasActive = false;
+
+  function keyVector() {
+    let x = 0, z = 0;
+    if (keys.has('w') || keys.has('arrowup')) x += 1;
+    if (keys.has('s') || keys.has('arrowdown')) x -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) z += 1;
+    if (keys.has('d') || keys.has('arrowright')) z -= 1;
+    return (x || z) ? { x, z: z * (x ? 0.6 : 1) } : null;  // gentler turn while driving forward
+  }
+  function command() {
+    const v = joy || keyVector();
+    if (!v) return null;
+    let speed = speedIn.value / 100;
+    if (keys.has('shift')) speed = 1;
+    return { x: v.x, z: v.z, speed };
+  }
+  function tick() {
+    const c = command();
+    if (c) {
+      post('/api/drive', c);
+      $('readout').textContent = `${(c.x * c.speed * maxLin).toFixed(2)} m/s   ${(c.z * c.speed * maxAng).toFixed(2)} rad/s`;
+      wasActive = true;
+    } else if (wasActive) {
+      post('/api/stop'); wasActive = false;
+      $('readout').innerHTML = '&nbsp;';
+    }
+  }
+  setInterval(tick, 100);
+
+  function stopAll() {
+    joy = null; keys.clear(); resetKnob(); wasActive = false;
+    post('/api/stop'); $('readout').innerHTML = '&nbsp;';
+  }
+  $('stop').addEventListener('click', stopAll);
+  window.addEventListener('blur', stopAll);
+  window.addEventListener('pagehide', () => navigator.sendBeacon && navigator.sendBeacon('/api/stop'));
+
+  // joystick: up = forward, left = turn left
+  let padId = null;
+  function setKnob(e) {
+    const r = pad.getBoundingClientRect();
+    const R = r.width / 2, kr = knob.offsetWidth / 2;
+    let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+    const lim = R - kr, d = Math.hypot(dx, dy);
+    if (d > lim) { dx *= lim / d; dy *= lim / d; }
+    knob.style.left = (R - kr + dx) + 'px'; knob.style.top = (R - kr + dy) + 'px';
+    let x = -dy / lim, z = -dx / lim;
+    const dead = 0.08;
+    x = Math.abs(x) < dead ? 0 : x; z = Math.abs(z) < dead ? 0 : z;
+    joy = { x: +x.toFixed(2), z: +z.toFixed(2) };
+  }
+  function resetKnob() {
+    pad.classList.remove('active');
+    knob.style.left = knob.style.top = ((pad.offsetWidth - knob.offsetWidth) / 2) + 'px';
+  }
+  pad.addEventListener('pointerdown', e => { padId = e.pointerId; pad.setPointerCapture(padId); pad.classList.add('active'); setKnob(e); tick(); });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === padId) setKnob(e); });
+  const padUp = e => { if (e.pointerId !== padId) return; padId = null; joy = null; resetKnob(); tick(); };
+  pad.addEventListener('pointerup', padUp);
+  pad.addEventListener('pointercancel', padUp);
+  pad.addEventListener('lostpointercapture', padUp);
+
+  speedIn.addEventListener('input', () => { $('speedv').textContent = speedIn.value + '%'; });
+
+  // ---- tilt ----------------------------------------------------------------------------------
+  let tiltTimer = null, tiltBusy = false;
+  function showTilt(deg) {
+    $('hud').textContent = `tilt ${Math.round(deg)}°`;
+    const f = (deg - tiltMin) / (tiltMax - tiltMin);
+    $('tiltmark').style.top = `calc(${(1 - f) * 100}% - 2px)`;
+  }
+  function sendTilt(deg) {
+    deg = Math.max(tiltMin, Math.min(tiltMax, Math.round(deg)));
+    tiltIn.value = deg; showTilt(deg);
+    clearTimeout(tiltTimer);                  // at most ~10 per second while dragging
+    tiltTimer = setTimeout(() => post('/api/tilt', { deg }), tiltBusy ? 100 : 0);
+    tiltBusy = true; setTimeout(() => tiltBusy = false, 100);
+  }
+  tiltIn.addEventListener('input', () => sendTilt(+tiltIn.value));
+  $('tup').addEventListener('click', () => sendTilt(+tiltIn.value + 5));
+  $('tdown').addEventListener('click', () => sendTilt(+tiltIn.value - 5));
+  $('tlevel').addEventListener('click', () => sendTilt(0));
+  showTilt(0);
+
+  // ---- keyboard ------------------------------------------------------------------------------
+  const driveKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (e.target.tagName === 'INPUT' && k.startsWith('arrow')) e.target.blur();
+    if (driveKeys.includes(k)) { e.preventDefault(); const was = !!command(); keys.add(k); if (!was) tick(); return; }
+    if (e.repeat && (k === 'r' || k === 'f')) return;
+    if (k === ' ') { e.preventDefault(); stopAll(); }
+    else if (k === 'r') sendTilt(+tiltIn.value + 5);
+    else if (k === 'f') sendTilt(+tiltIn.value - 5);
+    else if (k === 'l') sendTilt(0);
+  });
+  window.addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === 'Shift') keys.delete('shift'); });
+
+  // ---- status --------------------------------------------------------------------------------
+  let first = true;
+  // Battery: /battery_state from the driver, once a second (llc 0.3.0+ with the divider fitted).
+  // 3S thresholds match the firmware: low below 3.5 V/cell, critical below 3.3 V/cell.
+  function showBattery(b, driverUp) {
+    const v = $('batv'), sub = $('batsub'), bar = $('batbar');
+    let text, detail, cls = '', pct = 0;
+    if (!b) {
+      text = '–';
+      detail = driverUp ? 'no sensor fitted (no battery data from the ESP32)' : 'driver not running';
+    } else if (b.age > 5) {
+      text = '–'; detail = `no data for ${Math.round(b.age)} s`; cls = 'warn';
+    } else if (!b.present) {
+      text = 'USB'; detail = 'no pack connected (USB power only)';
+    } else {
+      const cell = b.voltage / 3;
+      text = `${b.voltage.toFixed(2)} V`;
+      pct = b.percent ?? 0;
+      cls = b.critical || cell < 3.3 ? 'bad' : cell < 3.5 ? 'warn' : 'ok';
+      detail = `${cell.toFixed(2)} V/cell` + (b.percent !== null ? ` · about ${b.percent}%` : '') +
+               (cls === 'bad' ? ' · CRITICAL, recharge now' : cls === 'warn' ? ' · low, recharge soon' : '');
+    }
+    v.textContent = text; sub.textContent = detail;
+    v.style.color = cls === 'bad' ? 'var(--bad)' : cls === 'warn' ? 'var(--warn)' : '';
+    bar.style.width = pct + '%';
+    bar.style.background = cls === 'bad' ? 'var(--bad)' : cls === 'warn' ? 'var(--warn)' : 'var(--ok)';
+    chip($('bat'), b && b.present && b.age <= 5 ? `battery ${text}` : (b && !b.present ? 'USB power' : 'battery –'), cls);
+  }
+  function chip(el, text, cls) { el.textContent = text; el.className = 'chip' + (cls ? ' ' + cls : ''); }
+  async function status() {
+    try {
+      const r = await fetch('/api/status', { cache: 'no-store' });
+      const s = await r.json();
+      chip($('link'), 'connected', 'ok');
+      tiltMin = s.tilt.min; tiltMax = s.tilt.max; tiltIn.min = tiltMin; tiltIn.max = tiltMax;
+      maxLin = s.drive.max_linear; maxAng = s.drive.max_angular;
+      if (first && s.tilt.reported !== null) { tiltIn.value = s.tilt.reported; showTilt(s.tilt.reported); }
+      first = false;
+      showBattery(s.battery, s.cmd_vel_subscribers > 0);
+      const c = s.camera;
+      chip($('cam'), c.state === 'on' ? `camera ${c.fps} fps` : `camera ${c.state}`,
+           c.state === 'on' ? 'ok' : (c.state === 'error' || c.state === 'restarting' ? 'bad' : ''));
+      chip($('ros'), s.cmd_vel_subscribers > 0 ? 'driver ready' : 'driver not running',
+           s.cmd_vel_subscribers > 0 ? 'ok' : 'warn');
+    } catch (e) {
+      chip($('link'), 'offline', 'bad');
+    }
+  }
+  status(); setInterval(status, 1000);
+})();
+</script>
+</body>
+</html>

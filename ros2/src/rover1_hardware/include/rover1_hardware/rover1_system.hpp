@@ -9,10 +9,15 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "rclcpp/clock.hpp"
+#include "rclcpp/executors/single_threaded_executor.hpp"
 #include "rclcpp/duration.hpp"
 #include "rclcpp/logger.hpp"
+#include "rclcpp/node.hpp"
+#include "rclcpp/publisher.hpp"
 #include "rclcpp/time.hpp"
 #include "rclcpp_lifecycle/state.hpp"
+#include "sensor_msgs/msg/battery_state.hpp"
+#include "std_msgs/msg/float32.hpp"
 
 #include "rover1_hardware/serial_port.hpp"
 
@@ -53,6 +58,8 @@ private:
   void handle_line(const std::string & line);
   bool send(const std::string & framed);
   void send_config();
+  void handle_battery(double volts, char state, bool cutoff);
+  void handle_reply(const std::string & body);
   // Waits up to timeout_s for a telemetry line (the board may reset when the port opens).
   bool wait_for_telemetry(double timeout_s);
 
@@ -65,6 +72,9 @@ private:
   double startup_timeout_s_ = 5.0;
   double telemetry_timeout_s_ = 0.5;
   double deadband_cps_ = 30.0;
+  int battery_cells_ = 3;
+  std::string battery_topic_ = "battery_state";
+  std::string tilt_topic_ = "camera_tilt";
 
   SerialPort port_;
   std::string rx_buffer_;
@@ -76,6 +86,18 @@ private:
   char llc_mode_ = '?';
   rclcpp::Time last_telemetry_time_{0, 0, RCL_STEADY_TIME};
   uint64_t bad_lines_ = 0;
+  char battery_state_ = '?';  // last B line state (N, L, C, X); '?' = none yet (old firmware)
+
+  // ros2_control's hardware interfaces have no node of their own in Humble, so this small one carries
+  // the battery publisher and the camera tilt topics. read() spins it without blocking, so its
+  // callbacks run in the control thread and need no locking.
+  rclcpp::Node::SharedPtr aux_node_;
+  rclcpp::executors::SingleThreadedExecutor::SharedPtr aux_executor_;
+  rclcpp::Publisher<sensor_msgs::msg::BatteryState>::SharedPtr battery_pub_;
+  rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr tilt_sub_;
+  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr tilt_state_pub_;
+  bool tilt_pending_ = false;  // a new angle arrived on the tilt topic: send C in write()
+  double tilt_command_deg_ = 0.0;
 
   rclcpp::Logger logger_ = rclcpp::get_logger("Rover1System");
   rclcpp::Clock steady_clock_{RCL_STEADY_TIME};

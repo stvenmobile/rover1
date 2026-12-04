@@ -52,12 +52,13 @@ def main():
     mode = 'I'
     watchdog_ms, tel_ms = 300, 20
     last_cmd = time.monotonic()
-    last_tel = last_step = time.monotonic()
+    last_tel = last_step = last_batt = time.monotonic()
     buf = b''
     reboot = []
     signal.signal(signal.SIGUSR1, lambda *_: reboot.append(1))
     send(master, 'I,rover1 llc,0.1.0-fake,sim,cpr=3960')
 
+    tilt = 0.0
     while True:
         r, _, _ = select.select([master], [], [], 0.002)
         if r:
@@ -92,6 +93,11 @@ def main():
                     send(master, f'A,tel={tel_ms}')
                 elif c == 'I':
                     send(master, 'I,rover1 llc,0.1.0-fake,sim,cpr=3960')
+                elif c == 'C':
+                    if len(f) >= 2:
+                        tilt = max(-30.0, min(40.0, float(f[1])))
+                    send(master, f'A,tilt={tilt:.1f},at={tilt:.1f},us={1500 + 10 * tilt:.0f}')
+                    print(f'tilt -> {tilt:.1f}', flush=True)
                 else:
                     send(master, 'E,unknown command')
         if reboot:
@@ -112,6 +118,9 @@ def main():
             pct = [s / 68.0 for s in speed]
             send(master, f'T,{int(now * 1000) & 0xffffffff},{math.floor(count[0])},{math.floor(count[1])},'
                          f'{round(speed[0])},{round(speed[1])},{round(pct[0])},{round(pct[1])},{mode}')
+        if tel_ms and now - last_batt >= 1.0:   # firmware 0.3.0 battery line, a steady 11.8 V pack
+            last_batt = now
+            send(master, 'B,11800,N,1')
 
 
 if __name__ == '__main__':

@@ -56,8 +56,9 @@
   Battery: GPIO 32 (JP12) through a 100k/22k divider (rover_hw.h). One ADC sample per control tick, filtered
   with a ~0.5 s time constant.
 
-  Version 0.3.1 - created 2026-11-25, last modified 2026-12-03
+  Version 0.3.2 - created 2026-11-25, last modified 2026-12-04
   History:
+    0.3.2  2026-12-04  C limits -30..+40 (rover_hw 1.3.2)
     0.3.1  2026-12-03  Tilt center 1500 us (boot = level), C limits -40..+40, U 1000..2000
     0.3.0  2026-12-02  Battery voltage: B line once a second, B command, low/critical E lines, motors stop
                        at critical (mode B). U range 1000..2000 us, tilt limits -40..+40 deg (level = 1500 us),
@@ -75,7 +76,7 @@
 #include <rover_hw.h>
 
 #define FW_NAME    "rover1 llc"
-#define FW_VERSION "0.3.1"
+#define FW_VERSION "0.3.2"
 
 using namespace rover;
 

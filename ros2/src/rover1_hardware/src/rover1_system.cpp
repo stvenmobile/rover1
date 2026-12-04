@@ -1,14 +1,22 @@
 // rover1_system.cpp - ros2_control hardware interface for rover1's ESP32 low-level controller
 //
-// Talks to firmware/src/llc/main.cpp (v0.1.0) over USB serial:
+// Talks to firmware/src/llc/main.cpp (v0.1.0..0.3.0) over USB serial:
 //   write(): "V <left c/s> <right c/s>*HH" every control cycle. This also feeds the ESP32's watchdog
 //            (300 ms by default), so if this node stops or hangs the motors stop.
 //   read():  parses the 50 Hz "T,..." telemetry. Cumulative counts -> wheel position (rad),
 //            measured counts/s -> wheel velocity (rad/s).
+//            The 1 Hz "B,..." battery line (firmware 0.3.0) -> sensor_msgs/BatteryState on
+//            /battery_state, plus a log warning when the pack is low or critical.
+//   Camera tilt: std_msgs/Float32 on /camera_tilt (degrees, 0 = level, + = up) -> "C <deg>".
+//            The ESP32 limits the angle (-30..+40 in llc 0.3.2) and ramps to it at 90 deg/s.
+//            Its "A,tilt=..." reply -> /camera_tilt/state (Float32, the target it accepted, latched).
 #include "rover1_hardware/rover1_system.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <thread>
 
@@ -46,6 +54,9 @@ CallbackReturn Rover1System::on_init(const hardware_interface::HardwareInfo & in
     startup_timeout_s_ = std::stod(param_or(info_, "startup_timeout_s", "5.0"));
     telemetry_timeout_s_ = std::stod(param_or(info_, "telemetry_timeout_s", "0.5"));
     deadband_cps_ = std::stod(param_or(info_, "deadband_cps", "30"));
+    battery_cells_ = std::stoi(param_or(info_, "battery_cells", "3"));
+    battery_topic_ = param_or(info_, "battery_topic", "battery_state");
+    tilt_topic_ = param_or(info_, "tilt_topic", "camera_tilt");
     left_.joint = param_or(info_, "left_joint", "left_wheel_joint");
     right_.joint = param_or(info_, "right_joint", "right_wheel_joint");
   } catch (const std::exception & e) {
@@ -116,10 +127,38 @@ CallbackReturn Rover1System::on_configure(const rclcpp_lifecycle::State &)
   RCLCPP_INFO(logger_, "Opened %s at %d baud, waiting for the ESP32...", device_.c_str(), baud_);
   rx_buffer_.clear();
   got_telemetry_ = false;
+  battery_state_ = '?';
+  tilt_pending_ = false;
+  if (!aux_node_) {
+    aux_node_ = std::make_shared<rclcpp::Node>(
+      "rover1_llc", rclcpp::NodeOptions().use_global_arguments(false));
+    battery_pub_ = aux_node_->create_publisher<sensor_msgs::msg::BatteryState>(
+      battery_topic_, rclcpp::SystemDefaultsQoS());
+    tilt_state_pub_ = aux_node_->create_publisher<std_msgs::msg::Float32>(
+      tilt_topic_ + "/state", rclcpp::QoS(1).transient_local());
+    tilt_sub_ = aux_node_->create_subscription<std_msgs::msg::Float32>(
+      tilt_topic_, rclcpp::QoS(5),
+      [this](const std_msgs::msg::Float32::SharedPtr msg) {
+        if (std::isfinite(msg->data)) {
+          tilt_command_deg_ = msg->data;
+          tilt_pending_ = true;  // only the newest angle is sent
+        }
+      });
+    aux_executor_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+    aux_executor_->add_node(aux_node_);
+  }
 
   // Opening the port can reset the ESP32 (CH340 auto-reset), so give it time to boot and start
   // sending telemetry before we configure it.
-  if (!wait_for_telemetry(startup_timeout_s_)) {
+  bool have_telemetry = wait_for_telemetry(std::min(2.0, startup_timeout_s_));
+  if (!have_telemetry) {
+    // Telemetry may have been switched off by hand (a leftover "T 0" from a serial terminal) and the
+    // board was not reset, so ask for it instead of giving up.
+    RCLCPP_WARN(logger_, "No telemetry yet, asking the ESP32 to start it (T %d)", telemetry_period_ms_);
+    send(frame("T " + std::to_string(telemetry_period_ms_)));
+    have_telemetry = wait_for_telemetry(startup_timeout_s_);
+  }
+  if (!have_telemetry) {
     RCLCPP_FATAL(
       logger_, "No telemetry from the ESP32 on %s within %.1f s. Is the llc firmware flashed?",
       device_.c_str(), startup_timeout_s_);
@@ -129,6 +168,7 @@ CallbackReturn Rover1System::on_configure(const rclcpp_lifecycle::State &)
   send(frame("S"));
   send_config();
   send(frame("I"));
+  send(frame("C"));  // reports the current tilt -> /camera_tilt/state
   return CallbackReturn::SUCCESS;
 }
 
@@ -265,6 +305,15 @@ void Rover1System::handle_line(const std::string & line)
         last_telemetry_time_ = steady_clock_.now();
         break;
       }
+    case 'B': {
+        const auto b = parse_battery(*body);
+        if (!b) {
+          ++bad_lines_;
+          return;
+        }
+        handle_battery(b->volts, b->state, b->cutoff);
+        break;
+      }
     case 'I':
       // Sent at boot (and in reply to our "I"). After a boot the ESP32 has default settings and
       // counts from 0 again, so resend the settings and keep positions continuous.
@@ -273,7 +322,7 @@ void Rover1System::handle_line(const std::string & line)
       config_pending_ = true;
       break;
     case 'A':
-      RCLCPP_DEBUG(logger_, "ESP32: %s", body->c_str());
+      handle_reply(*body);
       break;
     case 'E':
       RCLCPP_WARN(logger_, "ESP32 error: %s", body->c_str());
@@ -283,8 +332,80 @@ void Rover1System::handle_line(const std::string & line)
   }
 }
 
+void Rover1System::handle_reply(const std::string & body)
+{
+  RCLCPP_DEBUG(logger_, "ESP32: %s", body.c_str());
+  // A,tilt=<target deg>,at=<current deg>,us=<pulse>
+  const std::string key = "A,tilt=";
+  if (body.compare(0, key.size(), key) != 0 || !tilt_state_pub_) {
+    return;
+  }
+  char * end = nullptr;
+  const double target = std::strtod(body.c_str() + key.size(), &end);
+  if (end == body.c_str() + key.size()) {
+    return;
+  }
+  std_msgs::msg::Float32 msg;
+  msg.data = static_cast<float>(target);
+  tilt_state_pub_->publish(msg);
+}
+
+void Rover1System::handle_battery(double volts, char state, bool cutoff)
+{
+  const double cell = volts / battery_cells_;
+  if (state != battery_state_) {
+    switch (state) {
+      case 'N':
+        RCLCPP_INFO(logger_, "Battery OK: %.2f V (%.2f V/cell)", volts, cell);
+        break;
+      case 'L':
+        RCLCPP_WARN(logger_, "Battery LOW: %.2f V (%.2f V/cell). Recharge soon.", volts, cell);
+        break;
+      case 'C':
+        RCLCPP_ERROR(
+          logger_, "Battery CRITICAL: %.2f V (%.2f V/cell). %s", volts, cell,
+          cutoff ? "The ESP32 has stopped the motors." : "Motor cutoff is OFF: stop now.");
+        break;
+      default:
+        RCLCPP_INFO(logger_, "No battery reading (USB power only, or no sensor)");
+    }
+    battery_state_ = state;
+  } else if (state == 'L') {
+    RCLCPP_WARN_THROTTLE(logger_, steady_clock_, 60000, "Battery low: %.2f V", volts);
+  } else if (state == 'C') {
+    RCLCPP_ERROR_THROTTLE(logger_, steady_clock_, 10000, "Battery critical: %.2f V", volts);
+  }
+
+  if (!battery_pub_) {
+    return;
+  }
+  using BS = sensor_msgs::msg::BatteryState;
+  BS msg;
+  msg.header.stamp = aux_node_->now();
+  msg.header.frame_id = "base_link";
+  msg.voltage = static_cast<float>(volts);
+  msg.temperature = std::numeric_limits<float>::quiet_NaN();
+  msg.current = std::numeric_limits<float>::quiet_NaN();
+  msg.charge = std::numeric_limits<float>::quiet_NaN();
+  msg.capacity = std::numeric_limits<float>::quiet_NaN();
+  msg.design_capacity = std::numeric_limits<float>::quiet_NaN();
+  msg.present = state != 'X';
+  msg.percentage = msg.present ? static_cast<float>(lipo_cell_fraction(cell)) :
+    std::numeric_limits<float>::quiet_NaN();
+  msg.power_supply_status = msg.present ? BS::POWER_SUPPLY_STATUS_DISCHARGING :
+    BS::POWER_SUPPLY_STATUS_UNKNOWN;
+  msg.power_supply_health = state == 'C' ? BS::POWER_SUPPLY_HEALTH_DEAD :
+    msg.present ? BS::POWER_SUPPLY_HEALTH_GOOD : BS::POWER_SUPPLY_HEALTH_UNKNOWN;
+  msg.power_supply_technology = BS::POWER_SUPPLY_TECHNOLOGY_LIPO;
+  msg.location = "VIN";
+  battery_pub_->publish(msg);
+}
+
 hardware_interface::return_type Rover1System::read(const rclcpp::Time &, const rclcpp::Duration &)
 {
+  if (aux_executor_) {
+    aux_executor_->spin_some(std::chrono::nanoseconds(0));  // tilt commands; never blocks
+  }
   if (!poll_serial()) {
     RCLCPP_ERROR_THROTTLE(logger_, steady_clock_, 1000, "Serial read failed: %s", port_.error().c_str());
     return hardware_interface::return_type::ERROR;
@@ -301,6 +422,10 @@ hardware_interface::return_type Rover1System::read(const rclcpp::Time &, const r
     RCLCPP_WARN_THROTTLE(
       logger_, steady_clock_, 2000,
       "ESP32 watchdog tripped (no command for %d ms). Next command resumes driving.", watchdog_ms_);
+  }
+  if (llc_mode_ == 'B') {
+    RCLCPP_ERROR_THROTTLE(
+      logger_, steady_clock_, 5000, "ESP32 stopped the motors: battery critical. Recharge the pack.");
   }
   return hardware_interface::return_type::OK;
 }
@@ -322,6 +447,12 @@ hardware_interface::return_type Rover1System::write(const rclcpp::Time &, const 
   // A failed write is logged (throttled) but not fatal: a lost command just lets the watchdog stop
   // the motors, and a pulled cable is reported by read().
   send(speed_command(to_cps(left_.command), to_cps(right_.command)));
+  if (tilt_pending_) {
+    char b[32];
+    std::snprintf(b, sizeof b, "C %.1f", tilt_command_deg_);
+    send(frame(b));
+    tilt_pending_ = false;
+  }
   return hardware_interface::return_type::OK;
 }
 
