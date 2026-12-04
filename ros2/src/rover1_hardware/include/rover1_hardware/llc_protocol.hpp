@@ -1,4 +1,4 @@
-// llc_protocol.hpp - text protocol of the rover1 low-level controller (firmware/src/llc/main.cpp v0.1.0)
+// llc_protocol.hpp - text protocol of the rover1 low-level controller (firmware/src/llc/main.cpp v0.3.0)
 //
 // Lines end in '\n'. The ESP32 always appends "*HH" (XOR of every character before the '*', in hex).
 // This header has no ROS dependencies so it can be unit tested on its own.
@@ -92,7 +92,7 @@ struct Telemetry
   double right_cps = 0;
   double left_pct = 0;
   double right_pct = 0;
-  char mode = '?';  // I idle, V speed control, P open loop, W stopped by the watchdog
+  char mode = '?';  // I idle, V speed control, P open loop, W watchdog, B stopped by a critical battery
 };
 
 // Parses an unframed body. Returns nothing if it is not a well-formed T line.
@@ -116,6 +116,56 @@ inline std::optional<Telemetry> parse_telemetry(const std::string & body)
   }
   t.mode = f[8][0];
   return t;
+}
+
+// B,<pack mV>,<state>,<cutoff 0/1>   (firmware 0.3.0+, once a second)
+// state: N normal, L low, C critical (motors stopped if cutoff is 1), X no pack or no sensor
+struct BatteryReport
+{
+  double volts = 0;
+  char state = 'X';
+  bool cutoff = true;
+};
+
+inline std::optional<BatteryReport> parse_battery(const std::string & body)
+{
+  const auto f = split_commas(body);
+  if (f.size() != 4 || f[0] != "B" || f[2].size() != 1 || (f[3] != "0" && f[3] != "1")) {
+    return std::nullopt;
+  }
+  const char st = f[2][0];
+  if (st != 'N' && st != 'L' && st != 'C' && st != 'X') {
+    return std::nullopt;
+  }
+  BatteryReport b;
+  try {
+    b.volts = std::stol(f[1]) / 1000.0;
+  } catch (...) {
+    return std::nullopt;
+  }
+  b.state = st;
+  b.cutoff = f[3] == "1";
+  return b;
+}
+
+// Rough state of charge of one LiPo cell from its voltage (0..1). Resting voltages; under load it
+// reads low, so treat it as a gauge, not a fuel meter.
+inline double lipo_cell_fraction(double cell_v)
+{
+  static const double table[][2] = {
+    {3.27, 0.00}, {3.61, 0.10}, {3.69, 0.20}, {3.71, 0.30}, {3.73, 0.40}, {3.77, 0.50},
+    {3.79, 0.60}, {3.82, 0.70}, {3.87, 0.80}, {3.95, 0.90}, {4.20, 1.00}};
+  const size_t n = sizeof table / sizeof table[0];
+  if (cell_v <= table[0][0]) {
+    return 0.0;
+  }
+  for (size_t i = 1; i < n; ++i) {
+    if (cell_v <= table[i][0]) {
+      const double t = (cell_v - table[i - 1][0]) / (table[i][0] - table[i - 1][0]);
+      return table[i - 1][1] + t * (table[i][1] - table[i - 1][1]);
+    }
+  }
+  return 1.0;
 }
 
 }  // namespace rover1_hardware

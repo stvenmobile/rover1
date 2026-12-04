@@ -9,6 +9,7 @@ Two packages:
 | :--- | :--- |
 | `rover1_hardware` | ros2_control `SystemInterface` plugin (`rover1_hardware/Rover1System`) that talks to the llc firmware (`firmware/src/llc/main.cpp` v0.1.0) over USB serial |
 | `rover1_bringup` | URDF (xacro), `diff_drive_controller` config, launch files, gamepad teleop config, udev rule |
+| `rover1_web` | Web page on port 8080: live camera, drive, camera tilt, battery. See [WEB.md](WEB.md) |
 
 `cmd_vel` (geometry_msgs/Twist) in; `/odom`, TF `odom -> base_footprint`, `/joint_states` out.
 

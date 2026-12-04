@@ -143,6 +143,8 @@
     </joint>
   </ros2_control>
 
+  <!-- RPLidar A1: centre 35 mm behind the axle, scan plane 210 mm above the floor, motor bump to the front.
+       Yaw 0 assumes the driver's 0 deg points forward; flip to ${pi} if obstacles in front show up behind. -->
   <link name="laser"/>
   <joint name="laser_joint" type="fixed">
     <parent link="base_footprint"/>

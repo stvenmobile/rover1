@@ -17,8 +17,8 @@ diff_drive_controller:
     left_wheel_names: ["left_wheel_joint"]
     right_wheel_names: ["right_wheel_joint"]
 
-    wheel_separation: 0.221  # measured 221 mm tyre centre to centre (2026-11-26); fine-tune with the spin test (see README)
-    wheel_radius: 0.0438     # measured 87.6 mm diameter (2026-11-26); fine-tune with the straight-line test
+    wheel_separation: 0.205   # floor-calibrated 2026-11-30 (measured c-c 0.221)
+    wheel_radius: 0.0411   # floor-calibrated 2026-11-30 (nominal 0.0438)
     wheel_separation_multiplier: 1.0
     left_wheel_radius_multiplier: 1.0
     right_wheel_radius_multiplier: 1.0

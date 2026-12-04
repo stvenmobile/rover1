@@ -5,7 +5,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "(GNU|Clang)")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-set(DEPS hardware_interface pluginlib rclcpp rclcpp_lifecycle)
+set(DEPS hardware_interface pluginlib rclcpp rclcpp_lifecycle sensor_msgs std_msgs)
 find_package(ament_cmake REQUIRED)
 foreach(dep IN ITEMS ${DEPS})
   find_package(${dep} REQUIRED)
