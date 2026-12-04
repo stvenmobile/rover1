@@ -51,7 +51,14 @@ New firmware is flashed from the Jetson with `tools/flash_llc.sh` (see the comme
 
 ## Run
 
-Terminal 1:
+One command starts the rover and the page, and prints the page's address (looked up at start, so it
+stays right if the Jetson's IP changes):
+```bash
+bash ~/rover1/tools/start_rover1.sh                  # add teleop:=joy for the F710 as well
+```
+Ctrl+C stops both. To start it from another startup script, add that line to it.
+
+Or by hand, terminal 1:
 ```bash
 ros2 launch rover1_bringup rover1.launch.py          # add teleop:=joy for the F710 as well
 ```
@@ -59,7 +66,7 @@ Terminal 2:
 ```bash
 ros2 launch rover1_web web.launch.py
 ```
-Then open **http://192.168.1.131:8080** on a phone or PC (or .130 if the Jetson is wired).
+Then open the address the web node prints (`http://<jetson-ip>:8080/` or `http://<hostname>.local:8080/`) on a phone or PC.
 
 With the wheels off the ground first, check that:
 1. The header chips show `connected`, `camera … fps` and `driver ready`. The battery card shows a voltage.

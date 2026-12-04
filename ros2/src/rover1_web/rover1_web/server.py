@@ -25,6 +25,7 @@ for other programs.
 import json
 import os
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -320,6 +321,26 @@ class WebTeleop(Node):
             }
 
 
+def local_urls(port):
+    """http://<ip>:<port>/ for each IPv4 address of this machine (looked up now: DHCP may change them)."""
+    ips = []
+    try:
+        out = subprocess.run(['hostname', '-I'], capture_output=True, text=True, timeout=2).stdout
+        ips = [a for a in out.split() if '.' in a and not a.startswith(('127.', '172.17.'))]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if not ips:  # fall back to the address of the default route
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(('10.255.255.255', 1))  # UDP connect sends nothing
+                ips = [s.getsockname()[0]]
+        except OSError:
+            pass
+    urls = [f'http://{ip}:{port}/' for ip in ips]
+    urls.append(f'http://{socket.gethostname()}.local:{port}/')
+    return urls
+
+
 def make_handler(node, index_path):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -431,7 +452,10 @@ def main():
     server = ThreadingHTTPServer(('0.0.0.0', node.port), make_handler(node, index_path))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    node.get_logger().info(f'rover1 web page on http://<this machine>:{node.port}/  (camera: {node.camera.mode})')
+    log = node.get_logger()
+    log.info(f'rover1 web page is up (camera: {node.camera.mode}). Open one of these on a phone or PC:')
+    for url in local_urls(node.port):
+        log.info(f'    {url}')
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
