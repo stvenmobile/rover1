@@ -1,6 +1,7 @@
 # --- Arduino / ESP32 Build Artifacts ---
 # Ignore the temporary build folders created by the IDE
 **/build/
+!docs/build/
 **/bin/
 **/*.o
 **/*.elf
