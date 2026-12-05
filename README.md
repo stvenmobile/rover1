@@ -55,13 +55,17 @@ The front and back "masks" (148 x 54.5 mm) fill the gap between two decks and ca
 
 | Layer | Parts | Carries | Status |
 | :--- | :--- | :--- | :--- |
-| 1 (bottom) | `motorPlate-dual` x2 | Motors and batteries underneath; buck converter and ESP32 on top | built |
+| 1 (bottom) | `base_plate_v15` + `battery_holder_v5` (`hardware/cad/base/`), one piece each | Motors, battery and caster underneath; buck converter and ESP32 on top | rebuilt 2026-12-05 |
 | 1 to 2 | `mask_pi_camera_modified` (front), `mask_template_modified` (back) | Camera at the front | built |
 | 2 | `base_RaspberryPi_B` x2 | Jetson Orin Nano | built |
 | 3 (top) | `deck_jetson_v4` + lidar plate (`hardware/cad/deck/`) | Jetson Orin Nano and RPLidar A1 | built |
 
 The lidar sits 35 mm behind the axle with its scan plane 210 mm above the floor (the `laser` link in
 the URDF). See `hardware/cad/deck/README.md` for the deck versions.
+
+The bottom layer was redesigned after a crash on 2026-12-03 (a USB cable caught in a wheel and tore the
+layers above off the old two-piece motor plate). The new base is one piece with stronger tabs; see
+`hardware/cad/base/README.md` and the build photos in `docs/build/base/`.
 
 ### Motor wiring (confirmed)
 
@@ -236,6 +240,7 @@ were used by that design. The IMU may come back later to improve odometry for na
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
+| 3.1.0 | 2026-12-05 | New one-piece base plate and battery holder with caster tower (`hardware/cad/base/`), build photos in `docs/build/base/`. |
 | 3.0.0 | 2026-12-04 | All hardware built and working. Status of every part updated (wide-angle IMX219, tilt -30..+40, lidar deck, battery monitor, 3S LiPo). ROS 2 packages, web page section, flashing through the Jetson, llc 0.3.2. Mapping in progress with an RViz workstation. |
 | 2.3.0 | 2026-11-26 | Camera tilt servo: llc v0.2.0 `C`/`U` commands, tilt mount CAD. |
 | 2.2.0 | 2026-11-25 | Low-level controller firmware v0.1.0 described (in progress). |
