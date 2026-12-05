@@ -23,6 +23,8 @@ v6.2 (2026-12-03): sleeve held by an M3x12 self-tapping set screw from the botto
 6 mm thick behind the plate to carry it.
 v6.3 (2026-12-03): set-screw hole removed; Steve glues the sleeve inside the cradle socket. The 6 mm arm stays,
 so the sleeve has ~5.8 mm of glued engagement in the socket.
+v6.4 (2026-12-04): set-screw hole back (Steve prefers it to glue): M3x12 self-tapping screw up from the bottom
+ledge at x 13.4 into the sleeve, tip 0.5 mm into the sleeve wall (a longer screw would block the driver bore).
 Run: python3 tilt_mount.py <outdir> [mask.stl]
 """
 import sys, os, numpy as np, trimesh
@@ -52,7 +54,7 @@ BRG_D, BRG_W, BRG_BORE = 22.0, 7.0, 8.0   # v6: 608ZZ
 BRG_POCKET_D = 22.1                  # in the right cheek: snug push fit from the inside (drop of glue if loose)
 BRG_LIP_D = 15.0                     # lip on the cheek's outer face: holds the outer race only
 SLEEVE_OD, SLEEVE_ID = 7.95, 5.6     # printed hollow axle sleeve: bearing bore -> cradle arm socket
-SOCKET_D = 8.1                       # sleeve socket in the cradle arm (sleeve glued in, v6.3)
+SOCKET_D = 8.1                       # sleeve socket in the cradle arm (sleeve held by the set screw, v6.4)
 SLEEVE_FL_D = 11.0                   # sleeve flange on the inner race's outer face
 ARM_FOOT = 6.0                       # v6.1: arms filled to the ledge, z -6..+6
 SET_X = 13.4                          # v6.2: sleeve set screw position (middle of the 6 mm arm)
@@ -113,6 +115,7 @@ def cradle():
     c += cyl_x(ARM_R[0] - 3.0, ARM_R[0] + 0.01, 0, 0, 5.5)                 # v6: socket boss (only behind the plate survives)
     c += cyl_x(ARM_R[1] - 0.01, ARM_R[1] + 0.4, 0, 0, INNER_RACE_D / 2)     # spacer ring toward the inner race (0.2 clear)
     c -= cyl_x(ARM_R[0] - 4, ARM_R[1] + 1, 0, 0, SOCKET_D / 2)              # sleeve socket = screwdriver path
+    c -= cyl_y(PY0 - 1, 0, SET_X, 0, 1.25)                                   # v6.4: M3x12 self-tap set screw up from the ledge into the sleeve
     c -= box(-BOARD_CLEAR_X, BOARD_CLEAR_X, PY0 - 1, PY1 + 1, pz1, 40)       # v5.3: nothing in front of the plate where the board sits
     # v6.1: camera standoffs on the FRONT of the plate (replace the separate spacer); the board's back rests on them
     for hx in (-CAM_HOLE_X, CAM_HOLE_X):

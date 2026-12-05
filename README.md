@@ -143,12 +143,13 @@ esptool install loops on Ubuntu 22.04's old pip).
 
 ### Camera tilt mount (`hardware/cad/tilt/`)
 
-v6.3 (2026-12-03). A frame screws onto the OUTSIDE of the front mask (between the two standoff columns)
+v6.4 (2026-12-04). A frame screws onto the OUTSIDE of the front mask (between the two standoff columns)
 through the two holes the old lens holder used; the camera sits 14.3 mm right of the mask centre (seen
 from the front) on a cradle that pivots 19 mm in front of the mask. One side is driven by the servo
 (DS-929MG through the frame window, tabs on M3 self-tapping screws). The other side turns in a 608ZZ
 bearing pressed into the frame's right cheek; a printed hollow sleeve (`tilt_pivot_sleeve.stl`) goes
-through the bearing into a socket in the cradle and is glued there (not to the bearing), and a
+through the bearing into a socket in the cradle and is held there by an M3 x 12 self-tapping set
+screw driven up through the cradle's bottom ledge (no glue near the bearing), and a
 screwdriver up to ~5.4 mm reaches the horn screw through it. The camera board mounts on standoffs on
 the front of the cradle plate. `tilt_cover.stl` is a protective hood held by two M3 screws. Assemble
 with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradle.stl`,
