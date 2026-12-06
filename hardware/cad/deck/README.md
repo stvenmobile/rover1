@@ -71,6 +71,16 @@ Regenerate: `python3 step_to_parts.py <stp> jetson_parts.stl` then
 
 ## Lidar shelf (for later)
 
+Note: `deck_jetson_lidar.stl` is NOT the lidar plate; it is Jetson deck v1 (the old name).
+
+**v2 (2026-12-06, current): `lidar_plate_v2.stl`** (render `render_lidar_plate_v2.png`), built by `lidar_plate.py`.
+Per Steve: the four big lightening windows are filled; ventilation is a 20 x 64 mm slot near each side and a
+16 x 30 mm slot in the centre, all at least 20 mm from the lidar holes. The four lidar holes (62|118, 63 and
+70|110, 133) are plain 2.8 mm M2.5 through holes for bolts + washers from below into M2.5 standoffs; no nut
+pockets. Joint slits and the raised joint screw pads are filled/shaved.
+
+v1:
+
 `lidar_plate_merged.stl` = the same two halves merged into one 180 x 196 x 7 mm part, with the RPLidar A1's
 four holes and all original openings kept; only the joint line and the tab screw holes are filled.
 Built by `lidar_plate.py` (imports helpers from `jetson_deck.py`). The Jetson deck has no lidar holes.
