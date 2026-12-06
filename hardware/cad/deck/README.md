@@ -1,6 +1,33 @@
 # Jetson deck (lidar base, one piece)
 
-**v4 (2026-11-28, current): `deck_jetson_v4.stl`.** v3 with all four pads full 7.2 mm round cylinders.
+**v8 (2026-12-05, current, the one to print): `deck_jetson_v8_m25.stl`.** Renders: `render_v7_top.png`,
+`render_v8_boss.png`. v7 with blind holes for M2.5 heat-set inserts in the four Jetson bosses: 3.2 mm,
+6.5 mm deep from the boss top (5.9 mm of solid below). The Jetson uses M2.5 hardware (its carrier holes are
+~2.7 mm). An M3 variant (3.7 mm hole, `INSERT=m3`) can be built but is unused and not committed.
+Build: `python3 jetson_deck.py . ../base_RplidarA1_A.STL ../base_RplidarA1_B.STL jetson_parts.stl`.
+v5-v7 below were intermediate steps and their STLs are not committed.
+
+**v7: `deck_jetson_v7.stl`.** v6 without the M2.5 nut traps; the 2.8 mm Jetson
+mounting holes now run through the full 12.4 mm (plate + boss). The two raised square pads near the joint
+(left over from the screws that joined the original half-plates) are shaved flush.
+
+**v6: `deck_jetson_v6.stl`.** v5 with the gaps between the walls and all eight
+corner bosses filled (convex hull of each boss and the end of its wall, boss holes re-drilled 3.1 mm). The
+fill overhangs the plate edge slightly beside the front/back bosses, at the bosses' own level (Y 7-12).
+
+**v5: `deck_jetson_v5.stl`.** Per Steve:
+- No pockets: the deck top under the board is flat, full 7 mm plate. The board stands on four round bosses
+  7.2 mm across and 5.4 mm tall (PCB underside 12.4 mm above the plate bottom), so its lowest part
+  clears the floor by 0.6 mm. Screws: M2.5 x 16 with nuts in the traps underneath.
+- Board moved 15 mm toward the jack side (centre X=105; holes at X 69.5/127.5, Z 52/138). The cross-braced
+  opening moves with it; the jack-side cable slot is narrowed to X 150-166 to stay clear.
+- Low walls along both sides (Z 40-156) and along front and back between those bosses only (X 46-134):
+  same section as the boss gussets, 5 mm tall (top level with the bosses at 12 mm), 3 mm flat top, 45 degree
+  slope inboard. They cover the two thin slots along the front and back edges.
+- Wall top (12.0) is below the PCB underside (12.4), so plugs in the jacks pass over the jack-side wall.
+- Clash check: no contact except the stock flat Wi-Fi antennas/leads at two bosses (remove them, as in v4).
+
+**v4: `deck_jetson_v4.stl`.** v3 with all four pads full 7.2 mm round cylinders.
 Two v3 pads were cut in half by the dev kit's two stock flat Wi-Fi antennas (48 x 11 mm strips hanging
 2-3 mm under the board's far edge) and their leads; those are replaced by the bulkhead antennas, so they are
 no longer allowed for at the pads. The nearest part kept is 4.1 mm from a hole centre (pad radius 3.6).
@@ -39,10 +66,20 @@ the deck is 180 x 196 x 7 mm, corner posts to 12 mm), with an Orin Nano Develope
   (`step_to_parts.py` makes `jetson_parts.stl` from it, used for the pockets and the clash check).
 
 Regenerate: `python3 step_to_parts.py <stp> jetson_parts.stl` then
-`python3 jetson_deck.py . base_RplidarA1_A.STL base_RplidarA1_B.STL jetson_parts.stl`
+`python3 jetson_deck.py . ../base_RplidarA1_A.STL ../base_RplidarA1_B.STL jetson_parts.stl`
 (needs numpy, trimesh, manifold3d, shapely, cadquery-ocp).
 
 ## Lidar shelf (for later)
+
+Note: `deck_jetson_lidar.stl` is NOT the lidar plate; it is Jetson deck v1 (the old name).
+
+**v2 (2026-12-06, current): `lidar_plate_v2.stl`** (render `render_lidar_plate_v2.png`), built by `lidar_plate.py`.
+Per Steve: the four big lightening windows are filled; ventilation is a 20 x 64 mm slot near each side and a
+16 x 30 mm slot in the centre, all at least 20 mm from the lidar holes. The four lidar holes (62|118, 63 and
+70|110, 133) are plain 2.8 mm M2.5 through holes for bolts + washers from below into M2.5 standoffs; no nut
+pockets. Joint slits and the raised joint screw pads are filled/shaved.
+
+v1:
 
 `lidar_plate_merged.stl` = the same two halves merged into one 180 x 196 x 7 mm part, with the RPLidar A1's
 four holes and all original openings kept; only the joint line and the tab screw holes are filled.

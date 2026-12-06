@@ -8,8 +8,8 @@ The halves join where their tabs overlap: B is turned 180 deg about Y and placed
 
 Jetson (from hardware/vitamins/P3766-P3768SKU4-P3767ENVELOPE.stp): carrier 100 x 79 x 1.6, M2.5 holes on an
 86 x 58 rectangle, I/O jacks along one 100 mm edge, bottom-side parts hang up to 4.9 mm below the PCB.
-The PCB sits directly on the deck's +Y face (Y=7). Everything under it falls into a through window; the
-board rests on four pads round its mounting holes, and any part that would hit a pad gets a pocket.
+v5: the deck top is flat; the board stands on four 5.4 mm round bosses (PCB bottom at Y=12.4), a cross-braced
+opening sits under it, and low 45-degree walls run along the edges between the corner bosses.
 Run: python3 jetson_deck.py <outdir> <base_A.stl> <base_B.stl> [jetson_parts.stl]
 """
 import sys, os, pickle, numpy as np, trimesh
@@ -18,13 +18,23 @@ import manifold3d as mf
 T = 7.0                      # plate thickness (lap halves 0..3.5 and 3.5..7)
 SEG = 64
 IO_SIDE = +1                 # +1: jacks face the X=180 side, -1: the X=0 side
-CX, CZ = 90.0, 98.0          # deck centre
-HOLE_D = 2.8                 # M2.5 clearance
+CX, CZ = 105.0, 98.0         # board centre: v5 moved 15 mm toward the jack side (deck centre is X=90)
+HOLE_D = 2.8                 # M2.5 clearance (unused since v8)
+INSERTS = {'m25': 3.2, 'm3': 3.7}   # heat-set insert hole diameters (M3: Steve's 4.3 mm OD inserts, 3.7 hole)
+INSERT_D = INSERTS[os.environ.get('INSERT', 'm25')]
+INSERT_DEPTH = 6.5           # blind, from the boss top (12.4) down to 5.9
 OPEN_INSET = 10.0            # through-opening edge this far inside the mounting-hole rectangle
 CROSS_W = 8.0                # width of the cross brace bars in the opening
-LEVELS = (1.5, 3.6, 5.4)     # pocket depths from the top face: whole board area, then flat rectangles
-PAD_R = 3.6                  # flat pad round each mounting hole (nearest kept part: 4.1 mm from a hole centre)
-MERGE_GAP = 4.0              # pockets closer than this become one rectangle
+PAD_R = 3.6                  # round boss at each mounting hole (nearest underside part: 4.1 mm from a hole centre)
+PAD_H = 5.4                  # boss height above the deck top: 4.9 mm underside parts + 0.5 clearance
+WALL_H, WALL_TOP = 5.0, 3.0  # edge walls: same height as the corner bosses (top at Y=12), 3 mm flat top
+SIDE_WALL_Z = (40.0, 156.0)  # side walls run between the side bosses (blocks at Z 27.7-43.6 / 152.4-168.3)
+BOSS_HOLE_D = 3.1            # corner-boss holes (original, re-drilled after the v6 fill)
+BOSS_FILL = [((38, 60, -1, 17), (45.15, 3.5)), ((120, 142, -1, 17), (134.85, 3.5)),
+             ((38, 60, 179, 197), (45.15, 192.5)), ((120, 142, 179, 197), (134.85, 192.5)),
+             ((-1, 18, 26, 52), (8.45, 32.05)), ((-1, 18, 144, 170), (8.45, 163.95)),
+             ((162, 181, 26, 52), (171.55, 32.05)), ((162, 181, 144, 170), (171.55, 163.95))]
+END_WALL_X = (46.0, 134.0)   # front/back walls run between the front/back bosses (blocks at X 40-50 / 130-140)
 ANT_D = 6.6                  # (RP-)SMA bulkhead, 1/4-36 thread
 ANT_CB_D, ANT_WALL = 12.0, 3.0   # counterbore from below so the bulkhead thread sees a 3 mm wall
 NUT_R = (5.0 + 0.35) / 3 ** 0.5  # M2.5 nut trap, circumradius
@@ -96,98 +106,40 @@ def build(fa, fb, parts_stl=None):
     deck = deck - (opening - cross)
     # area that can hold underside parts (board + overhanging jacks + parts past the far edge)
     xs = sorted([b2d(0, -18.9)[0], b2d(0, 72.2)[0]]); zs = sorted([b2d(-5.7, 0)[1], b2d(97.7, 0)[1]])
-    # v3 pockets: flat floors only. A shallow recess over the whole board area, then rectangular pockets
-    # (bounding boxes of clusters of underside parts) at two deeper levels, then flat round pads at the
-    # four holes, notched straight where a part sits over them.
-    if parts_stl and os.path.exists(parts_stl):
-        import shapely
-        J = trimesh.load(parts_stl)
-        tri = J.vertices[J.faces]
-        zmin = tri[:, :, 2].min(1)
-        u = tri[:, 1, :2] - tri[:, 0, :2]; w = tri[:, 2, :2] - tri[:, 0, :2]
-        keep = (zmin < -0.001) & (np.abs(u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]) > 2e-4)
-        for hx_, hy_ in HOLES_B:   # the kit's own standoff solids (r 2.71, z -2.43..2.37): the deck replaces them
-            r = np.hypot(tri[:, :, 0] - hx_, tri[:, :, 1] - hy_).max(1)
-            keep &= ~((r < 2.8) & (zmin > -2.45))
-
-        # the stock Wi-Fi antenna leads (two coax runs from the M.2 card past the (86, 58) hole) are ignored
-        # for the pads: they move to the deck's antenna bulkheads, so route them clear of the pads
-        cable = np.zeros(len(tri), bool)
-        for c0, c1 in (((18.13, 42.16, -4.52), (92.26, 66.61, -3.39)), ((41.71, 47.14, -4.27), (92.46, 65.07, -3.14))):
-            cable |= np.all((tri >= np.array(c0) - 0.01) & (tri <= np.array(c1) + 0.01), axis=(1, 2))
-        # ... and the two stock flat Wi-Fi antennas (48 x 11 x 0.8 strips, 2.1-2.9 mm under the board's far
-        # edge, by 59.6..70.6) with their U.FL plugs: replaced by the bulkhead antennas, so they go too
-        cable |= np.all((tri[:, :, 1] >= 59.5) & (tri[:, :, 2] <= -2.0), axis=1)
-
-        def clusters(lo, hi, close):
-            """bounding boxes (board coords, + CLR) and depth of clusters of parts reaching lo..hi below the PCB"""
-            sel = keep & (zmin < -lo) & (zmin >= -hi)
-            if not sel.any():
-                return []
-            polys = shapely.buffer(shapely.polygons(tri[sel][:, :, :2]), 0.05, quad_segs=2)
-            fp = shapely.union_all(polys, grid_size=0.01).buffer(close).buffer(-close)
-            tree = shapely.STRtree(polys); zk = zmin[sel]; out = []
-            for g in getattr(fp, 'geoms', [fp]):
-                idx = tree.query(g, predicate='intersects')
-                x0, y0, x1, y1 = g.bounds
-                out.append(((x0 - CLR, y0 - CLR, x1 + CLR, y1 + CLR), -zk[idx].min() + CLR))
-            return out
-
-        def drect(bb, depth):
-            (X0, Z0), (X1, Z1) = b2d(bb[0], bb[1]), b2d(bb[2], bb[3])
-            return box(min(X0, X1), max(X0, X1), T - depth, T + 1, min(Z0, Z1), max(Z0, Z1))
-
-        tiers = [(0.0, LEVELS[0] - CLR)] + [(LEVELS[i] - CLR, LEVELS[i + 1] - CLR) for i in range(len(LEVELS) - 1)]
-        rects = {}
-        def merge(rs, gap):
-            # merge boxes that overlap or sit within gap of each other, until none do
-            rs = [list(bb) for bb, _ in rs]
-            changed = True
-            while changed:
-                changed = False
-                for i_ in range(len(rs)):
-                    for j_ in range(i_ + 1, len(rs)):
-                        a_, b_ = rs[i_], rs[j_]
-                        if a_[0] - gap < b_[2] and b_[0] - gap < a_[2] and a_[1] - gap < b_[3] and b_[1] - gap < a_[3]:
-                            rs[i_] = [min(a_[0], b_[0]), min(a_[1], b_[1]), max(a_[2], b_[2]), max(a_[3], b_[3])]
-                            del rs[j_]; changed = True; break
-                    if changed:
-                        break
-            return [(tuple(r_), None) for r_ in rs]
-        raw = {}
-        for i, (lo, hi) in enumerate(tiers):
-            raw[i] = clusters(lo, hi, 1.0)
-            rects[i] = merge(raw[i], MERGE_GAP)
-        # shallow recess: one rounded rectangle over everything that hangs under the board
-        cut = rrect(xs[0] - CLR, xs[1] + CLR, zs[0] - CLR, zs[1] + CLR, 3.0, T - LEVELS[0], T + 1)
-        for i in range(1, len(LEVELS)):
-            for bb, _ in rects[i]:
-                cut = cut + drect(bb, LEVELS[i])
-        deck = deck - cut
-        # flat pads round the holes, back to full height, minus the exact outline (+CLR) of any part over them
-        def prism(g):
-            loops = [[(b2d(x_, y_)[0], -b2d(x_, y_)[1]) for x_, y_ in list(g.exterior.coords)[:-1]]]
-            loops += [[(b2d(x_, y_)[0], -b2d(x_, y_)[1]) for x_, y_ in list(i_.coords)[:-1]] for i_ in g.interiors]
-            return mf.CrossSection(loops, mf.FillRule.EvenOdd).extrude(T + 2).rotate([-90, 0, 0]).translate([0, -1, 0])
-        for bx, by in HOLES_B:
-            X, Z = b2d(bx, by)
-            pad = ycyl(X, Z, PAD_R, 0, T)
-            tpoly = shapely.polygons(tri[:, :, :2])
-            near = keep & ~cable & shapely.intersects(tpoly, shapely.Point(bx, by).buffer(PAD_R + 1.0))
-            if near.any():
-                fp = shapely.union_all(shapely.buffer(tpoly[near], 0.05, quad_segs=2),
-                                       grid_size=0.01).buffer(CLR)
-                for g in getattr(fp, 'geoms', [fp]):
-                    if g.geom_type == 'Polygon':
-                        pad = pad - prism(g)
-            deck = deck + pad
+    # v5 (Steve, 2026-12-05): no pockets - the deck top under the board stays flat. The board stands on four
+    # round bosses PAD_H tall, so its lowest underside part (4.9 mm) clears the floor by CLR.
     for bx, by in HOLES_B:
         X, Z = b2d(bx, by)
-        deck = deck - ycyl(X, Z, HOLE_D / 2)
-        deck = deck - hexnut(X, Z)
+        deck = deck + ycyl(X, Z, PAD_R, 0, T + PAD_H)
+    # low walls along the edges, continuing the 45 deg gussets of the corner bosses: vertical outer face at
+    # the plate edge, WALL_TOP wide flat top level with the boss tops (Y=12), 45 deg slope down inboard.
+    prof = [(0.0, 0.0), (WALL_TOP + WALL_H, 0.0), (WALL_TOP + WALL_H, T), (WALL_TOP, T + WALL_H), (0.0, T + WALL_H)]
+    def wall_x(x_edge, inward, z0, z1):      # along Z at a side edge; inward = +1 (X=0 side) / -1 (X=180)
+        cs = mf.CrossSection([[(x_edge + inward * u, v) for u, v in prof]], mf.FillRule.EvenOdd)
+        return cs.extrude(z1 - z0).translate([0, 0, z0])
+    def wall_z(z_edge, inward, x0, x1):      # along X at a front/back edge; local x = -Z, then rotate about Y
+        cs = mf.CrossSection([[(-(z_edge + inward * u), v) for u, v in prof]], mf.FillRule.EvenOdd)
+        return cs.extrude(x1 - x0).rotate([0, 90, 0]).translate([x0, 0, 0])
+    walls = (wall_x(0.0, +1, *SIDE_WALL_Z) + wall_x(180.0, -1, *SIDE_WALL_Z)
+             + wall_z(8.0, +1, *END_WALL_X) + wall_z(188.0, -1, *END_WALL_X))
+    deck = deck + walls
+    # v6 (Steve, 2026-12-05): fill the gaps where the walls meet the corner bosses. For each boss, take the
+    # convex hull of everything above the plate top in a box round the boss and the end of its wall (it may
+    # overhang the plate edge a little at Y=7, like the boss tabs do), and re-drill the boss hole.
+    for (x0, x1, z0, z1), (hx, hz) in BOSS_FILL:
+        region = deck ^ box(x0, x1, T + 0.01, T + WALL_H + 0.01, z0, z1)
+        deck = deck + region.hull()
+        deck = deck - ycyl(hx, hz, BOSS_HOLE_D / 2, -1, T + WALL_H + 1)
+    for bx, by in HOLES_B:
+        X, Z = b2d(bx, by)
+        # v8: blind hole from the boss top for a heat-set insert
+        deck = deck - ycyl(X, Z, INSERT_D / 2, T + PAD_H - INSERT_DEPTH, T + PAD_H + 1)
+    # v7: shave off the two raised square pads (82-91 x 43-51, 89-98 x 145-153, 1 mm tall) that held the
+    # screws joining the two original half-plates; the joint is solid now
+    deck = deck - box(80, 92, T, T + 1.2, 41, 53) - box(88, 100, T, T + 1.2, 143, 155)
     # 4. cable pass-throughs / vents beside the board (replace the closed lightening windows)
     io_x = b2d(0, -17)[0]
-    for x0, x1 in ((16.0, 36.0), (144.0, 164.0)):
+    for x0, x1 in ((16.0, 36.0), (150.0, 166.0)):   # v5: right slot narrowed, clear of the moved board
         deck = deck - slot(x0, x1, 66.0, 130.0)
     # 5. two antenna bulkhead holes, on the side away from the jacks
     ax = 24.0 if IO_SIDE > 0 else 156.0
@@ -204,4 +156,4 @@ if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__))
     deck, info = build(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
     print(info, 'genus', deck.genus(), 'volume', round(deck.volume(), 1))
-    m2tm(deck).export(os.path.join(out, 'deck_jetson_v4.stl'))
+    m2tm(deck).export(os.path.join(out, 'deck_jetson_v8_%s.stl' % os.environ.get('INSERT', 'm25')))
