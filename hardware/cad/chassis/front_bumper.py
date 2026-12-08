@@ -1,0 +1,158 @@
+"""
+rover1 front bumper v1: replaces the battery front gate. Screws onto the battery holder's two front ears (same M3
+heat-set inserts as the gate) and closes the tunnel mouth; the power leads and balance plug stay in the space
+between the tunnel mouth and the bumper and the leads run sideways, back along the tunnel and up through the
+plate's front corner opening.
+
+Frame = battery_holder.py's (X across, Y up with the plate underside at 0, front = low Z).
+- Shell: a curved 3 mm wall swept along a plan-view curve that echoes the plate's front outline: straight across
+  STANDOFF mm in front of the tunnel mouth, then wrapping back round both front corners to just outside the plate
+  edge. Top edge flat (0.5 mm under the plate). The bottom edge is level all the way across at the bottoms of the
+  motors (Steve), so the bumper never sets the ground clearance. Rounded bottom edge, chamfered top edge.
+- Inside: a gate bar against the tunnel mouth (like the old gate: 10 mm high across the bottom, so the battery can't
+  slide out) with a 45 deg ramp up to the shell, and the two screw bosses on the ear holes. Screw heads sit in
+  counterbores in the bumper face.
+- Print upside down (flat top edge on the bed), no supports.
+Run: python3 front_bumper.py <outdir>   (needs battery_holder.py next to it)
+v3 (Steve, 2026-12-08): raised "ROVER" (bumper_text.py), 1 mm proud, as a separate text STL in the same position
+for a second colour (dark grey bumper, red letters).
+v4 (Steve): bottom edge 10 mm below the lower screw heads (-45.5) and a 3.5 mm raised red stripe along the whole
+bumper centred in that bottom 10 mm (part of the text STL).
+"""
+import sys, os, numpy as np, shapely
+from shapely.geometry import Polygon
+import manifold3d as mf, trimesh
+import battery_holder as H          # v6 (flush front, ears 9 wide with 3.7 insert holes)
+
+WALL = 3.0
+STANDOFF = 12.0                # tunnel mouth -> inner face, in the middle: room for the balance plug + lead bend
+Y_TOP = -0.5
+WHEEL_R, MOTOR_R = 43.8, 18.5
+AXLE_Y = H.FLOOR + WHEEL_R     # -41.2 with the 25 mm spacers
+Y_BOT = AXLE_Y - MOTOR_R       # v1 (Steve): down to the bottoms of the motors (-59.7), same clearance as the motors
+Y_BOT = -32.0 - 3.5 - 10.0      # v4 (Steve): 10 mm below the lower screw heads (counterbore edge -35.5) -> -45.5
+Y_TIP = Y_BOT                  # level all the way across
+FLAT_HALF = H.X1 + H.EAR_W - 90   # half width of the holder incl. ears (36.5): bottom stays at Y_BOT
+RISE = 12.0                    # bottom edge rises to Y_TIP over this distance outside the holder
+R_BOT, CH_TOP = 2.5, 1.2
+GATE_H = 10.0                  # gate bar height (from the tunnel bottom)
+EAR_X = (H.X0 - H.EAR_W / 2, H.X1 + H.EAR_W / 2)
+EAR_Y = H.YB + H.EAR_H / 2
+EAR_Y_TOP = -H.EAR_H / 2      # v2: top ears (holder v7)
+BOSS_R = 4.5
+SCREW_D, HEAD_D, HEAD_SEAT = 3.4, 7.0, 5.0    # head seat: material left under the head (screw M3x10)
+ZF = H.Z_FRONT                 # tunnel mouth plane
+
+def path_pts():
+    zf = ZF - STANDOFF - WALL  # outer face in the middle
+    # right half control points (x, z), mirrored for the left
+    c = [(90, zf), (112, zf), (124, zf + 0.6), (135, zf + 2.6), (145, zf + 7.0), (152, zf + 13.5),
+         (156.5, zf + 22), (159, zf + 31), (160, zf + 40)]
+    c = [(2 * 90 - x, z) for x, z in c[:0:-1]] + c
+    c = np.array(c, float)
+    # centripetal Catmull-Rom through the points
+    out = []
+    for i in range(len(c) - 1):
+        p0 = c[max(i - 1, 0)]; p1 = c[i]; p2 = c[i + 1]; p3 = c[min(i + 2, len(c) - 1)]
+        for t in np.linspace(0, 1, 24, endpoint=False):
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    out.append(c[-1])
+    return np.array(out)
+
+def bottom_y(x):
+    d = abs(x - 90)
+    if d <= FLAT_HALF:
+        return Y_BOT
+    s = min(1.0, (d - FLAT_HALF) / RISE)
+    s = s * s * (3 - 2 * s)
+    return Y_BOT + (Y_TIP - Y_BOT) * s
+
+def profile(yb, n=8):
+    """closed profile in (u, y): u=0 outer face, u=-WALL inner face; CCW"""
+    pts = [(-WALL, Y_TOP), (-WALL, yb)]
+    # rounded outer-bottom corner
+    cx, cy = -R_BOT, yb + R_BOT
+    for a in np.linspace(270, 360, n):
+        pts.append((cx + R_BOT * np.cos(np.radians(a)), cy + R_BOT * np.sin(np.radians(a))))
+    pts += [(0, Y_TOP - CH_TOP), (-CH_TOP, Y_TOP)]
+    return np.array(pts)
+
+def sweep():
+    P = path_pts()
+    T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]
+    N = np.stack([T[:, 1], -T[:, 0]], 1)          # outward (front/sides)
+    rings = []
+    for p, nrm in zip(P, N):
+        prof = profile(bottom_y(p[0]))
+        rings.append(np.array([[p[0] + nrm[0] * u, y, p[1] + nrm[1] * u] for u, y in prof]))
+    R = np.array(rings); m, k = R.shape[:2]
+    V = R.reshape(-1, 3); F = []
+    for i in range(m - 1):
+        for j in range(k):
+            a, b = i * k + j, i * k + (j + 1) % k
+            c, d = a + k, b + k
+            F += [[a, b, d], [a, d, c]]
+    # caps
+    c0 = len(V); c1 = c0 + 1
+    V = np.vstack([V, R[0].mean(0), R[-1].mean(0)])
+    for j in range(k):
+        F.append([c0, (j + 1) % k, j])
+        F.append([c1, (m - 1) * k + j, (m - 1) * k + (j + 1) % k])
+    t = trimesh.Trimesh(V, np.array(F), process=True)
+    trimesh.repair.fix_normals(t)
+    assert t.is_watertight, 'sweep not watertight'
+    return mf.Manifold(mf.Mesh(t.vertices.astype(np.float32), t.faces.astype(np.uint32))), P
+
+def build():
+    shell, P = sweep()
+    # region in front of the mouth enclosed by the bumper's outer face (plan view)
+    region = Polygon(list(map(tuple, P)) + [(P[-1][0], 60), (P[0][0], 60)]).buffer(-0.3)
+    def ext(poly, y0, y1):
+        loops = [[(x, -z) for x, z in list(poly.exterior.coords)[:-1]]]
+        return mf.CrossSection(loops, mf.FillRule.EvenOdd).extrude(y1 - y0).rotate([-90, 0, 0]).translate([0, y0, 0])
+    xa, xb = EAR_X[0] - H.EAR_W / 2, EAR_X[1] + H.EAR_W / 2
+    # gate bar: from the bumper back to the mouth plane, across the ears, GATE_H high, with a 45 deg ramp on top
+    zb = ZF - STANDOFF - WALL - 2
+    yb, yt = H.YB, H.YB + GATE_H
+    # explicit: profile in (z, y) extruded along x
+    pts = [(ZF, yb), (ZF, yt), (zb, yt + (ZF - zb)), (zb, yb)]
+    cs = mf.CrossSection([[(y, z) for z, y in pts]], mf.FillRule.EvenOdd)
+    bar = cs.extrude(xb - xa)                               # local (y, z, x)
+    v = bar.to_mesh().vert_properties[:, :3]
+    bt = trimesh.Trimesh(np.c_[v[:, 2] + xa, v[:, 0], v[:, 1]], bar.to_mesh().tri_verts)
+    trimesh.repair.fix_normals(bt)
+    bar = mf.Manifold(mf.Mesh(bt.vertices.astype(np.float32), bt.faces.astype(np.uint32)))
+    bar = bar ^ ext(region, -100, 10)
+    body = shell + bar
+    # bottom of the bar must not hang below the shell's bottom: already Y_BOT across FLAT_HALF
+    # v2 (Steve): top screw pair too: a solid boss from the shell back to the top ears (holder v7)
+    for x in EAR_X:
+        boss = mf.Manifold.cylinder(40, BOSS_R, BOSS_R, 48).translate([x, EAR_Y_TOP, ZF - 40])
+        boss = boss + mf.Manifold.cube([2 * BOSS_R, Y_TOP - EAR_Y_TOP, 40]).translate([x - BOSS_R, EAR_Y_TOP, ZF - 40])  # D: flat to the top edge (bed side), no supports
+        body = body + (boss ^ ext(region, -100, 10))
+    for x in EAR_X:
+        for y in (EAR_Y, EAR_Y_TOP):
+            hole = mf.Manifold.cylinder(60, SCREW_D / 2, SCREW_D / 2, 48).translate([x, y, ZF - 50])
+            head = mf.Manifold.cylinder(40, HEAD_D / 2, HEAD_D / 2, 48).translate([x, y, ZF - HEAD_SEAT - 40])
+            body = body - hole - head
+    return body
+
+def m2tm(m):
+    mm = m.to_mesh(); return trimesh.Trimesh(mm.vert_properties[:, :3], mm.tri_verts)
+
+if __name__ == '__main__':
+    import bumper_text as T
+    out = sys.argv[1]
+    b = build()
+    txt, _ = T.text_body()                 # v3 (Steve): raised ROVER lettering, a separate body for a second colour
+    txt = txt + T.stripe_body(Y_BOT + 5.0)  # v4 (Steve): raised stripe all the way across the middle of the bottom 10 mm
+    b = b - txt
+    print('parts', len(b.decompose()), 'vol', round(b.volume()), 'bbox', np.round(b.bounding_box(), 1))
+    m2tm(b).export(os.path.join(out, 'front_bumper_v4_installed.stl'))
+    m2tm(txt).export(os.path.join(out, 'front_bumper_v4_text_installed.stl'))
+    def bed(m):                            # top edge (Y_TOP) down on the bed; same shift for body and text
+        return m.rotate([-90, 0, 0]).translate([0, 0, -b.rotate([-90, 0, 0]).bounding_box()[2]])
+    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v4.stl'))
+    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v4_text.stl'))
+    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v4_one_colour.stl'))
