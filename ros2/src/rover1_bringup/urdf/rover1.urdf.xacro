@@ -5,7 +5,7 @@
   Frames: base_footprint (on the ground, midway between the wheels) -> base_link (axle height).
   Forward (+x) = caster at the back, as in the firmware and README.
 
-  Values marked GUESS are not measured yet. Measure them and update this file AND
+  Body sizes are from the 2026-12-08 chassis CAD (hardware/cad/chassis). Values marked GUESS are not measured yet. Measure them and update this file AND
   config/rover1_controllers.yaml (wheel_separation and wheel_radius appear in both).
 -->
 <robot name="rover1" xmlns:xacro="http://www.ros.org/wiki/xacro">
@@ -19,19 +19,42 @@
   <xacro:property name="wheel_width" value="0.0316"/>       <!-- measured 31.6 mm -->
   <xacro:property name="counts_per_rev" value="3960"/>      <!-- rover_hw.h COUNTS_PER_REV -->
 
-  <!-- body: one deck is about 196 x 196 mm (README) -->
-  <xacro:property name="body_length" value="0.196"/>
-  <xacro:property name="body_width" value="0.196"/>
-  <xacro:property name="body_height" value="0.120"/>        <!-- GUESS: decks 1-2 with 50 mm standoffs -->
-  <xacro:property name="body_x_offset" value="-0.040"/>     <!-- GUESS: body centre behind the axle -->
-  <xacro:property name="body_z_offset" value="0.005"/>      <!-- GUESS: underside of deck 1 above the axle -->
-  <xacro:property name="caster_x" value="-0.120"/>          <!-- GUESS: caster behind the axle -->
-  <xacro:property name="caster_radius" value="0.015"/>      <!-- GUESS -->
-  <xacro:property name="mass_body" value="1.5"/>            <!-- GUESS, only matters for simulation -->
+  <!-- body: 2026-12-08 chassis (hardware/cad/chassis, final). Numbers are from the CAD, in base_link
+       (origin on the axle line midway between the wheels, x forward = bumper end, z up).
+       Plate frame -> base_link: x = (65 - Z) mm (axle at Z 65), z = 41.2 mm + Y (plate underside 41.2 above the axle). -->
+  <xacro:property name="plate_underside_z" value="0.0412"/> <!-- 25 mm motor spacers: underside 85 mm above the floor -->
+  <!-- main stack: base plate, two 47.5 mm frame levels, Jetson deck, lidar plate (180 x 180 x 116) -->
+  <xacro:property name="body_length" value="0.180"/>
+  <xacro:property name="body_width" value="0.181"/>
+  <xacro:property name="body_height" value="0.116"/>
+  <xacro:property name="body_x_offset" value="-0.033"/>     <!-- front edge 57 mm ahead of the axle, back edge 123 behind -->
+  <xacro:property name="body_z_offset" value="${plate_underside_z}"/>
+  <!-- front bumper (dark grey, curved; box is its envelope) -->
+  <xacro:property name="bumper_length" value="0.041"/>
+  <xacro:property name="bumper_width" value="0.142"/>
+  <xacro:property name="bumper_height" value="0.045"/>
+  <xacro:property name="bumper_x" value="0.0525"/>          <!-- outer face 73 mm ahead of the axle -->
+  <xacro:property name="bumper_z" value="0.0182"/>          <!-- bottom edge 45.5 mm under the plate -->
+  <!-- battery tunnel under the base plate -->
+  <xacro:property name="holder_length" value="0.153"/>
+  <xacro:property name="holder_width" value="0.055"/>
+  <xacro:property name="holder_height" value="0.038"/>
+  <xacro:property name="holder_x" value="-0.0195"/>
+  <xacro:property name="holder_z" value="0.0222"/>
+  <xacro:property name="caster_x" value="-0.110"/>          <!-- caster tower centre, 110 mm behind the axle -->
+  <xacro:property name="caster_radius" value="0.009525"/>   <!-- 3/4 inch ball (Steve) -->
+  <xacro:property name="mass_body" value="2.0"/>            <!-- GUESS, only matters for simulation -->
   <xacro:property name="mass_wheel" value="0.1"/>           <!-- GUESS -->
+  <!-- lidar: lidar plate top 201 mm above the floor. The A1 scan plane sat 34 mm above the plate top in the old
+       build (210 mm with the plate at 176), same standoffs now -> 235 mm. Measure floor to the middle of the
+       scan window once it's built and update this. -->
+  <xacro:property name="laser_x" value="-0.035"/>           <!-- lidar centre 35 mm behind the axle (measured, layout unchanged) -->
+  <xacro:property name="laser_z" value="0.235"/>            <!-- above base_footprint (the floor) -->
 
   <material name="body_grey"><color rgba="0.6 0.6 0.65 1.0"/></material>
   <material name="tyre_black"><color rgba="0.1 0.1 0.1 1.0"/></material>
+  <material name="frame_blue"><color rgba="0.16 0.35 0.75 1.0"/></material>
+  <material name="bumper_grey"><color rgba="0.31 0.31 0.34 1.0"/></material>
 
   <link name="base_footprint"/>
 
@@ -39,11 +62,29 @@
     <visual>
       <origin xyz="${body_x_offset} 0 ${body_z_offset + body_height / 2}"/>
       <geometry><box size="${body_length} ${body_width} ${body_height}"/></geometry>
-      <material name="body_grey"/>
+      <material name="frame_blue"/>
+    </visual>
+    <visual>
+      <origin xyz="${bumper_x} 0 ${bumper_z}"/>
+      <geometry><box size="${bumper_length} ${bumper_width} ${bumper_height}"/></geometry>
+      <material name="bumper_grey"/>
+    </visual>
+    <visual>
+      <origin xyz="${holder_x} 0 ${holder_z}"/>
+      <geometry><box size="${holder_length} ${holder_width} ${holder_height}"/></geometry>
+      <material name="tyre_black"/>
     </visual>
     <collision>
       <origin xyz="${body_x_offset} 0 ${body_z_offset + body_height / 2}"/>
       <geometry><box size="${body_length} ${body_width} ${body_height}"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="${bumper_x} 0 ${bumper_z}"/>
+      <geometry><box size="${bumper_length} ${bumper_width} ${bumper_height}"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="${holder_x} 0 ${holder_z}"/>
+      <geometry><box size="${holder_length} ${holder_width} ${holder_height}"/></geometry>
     </collision>
     <inertial>
       <origin xyz="${body_x_offset} 0 ${body_z_offset + body_height / 2}"/>
@@ -143,13 +184,13 @@
     </joint>
   </ros2_control>
 
-  <!-- RPLidar A1: centre 35 mm behind the axle, scan plane 210 mm above the floor, motor bump to the front.
+  <!-- RPLidar A1 on the lidar plate (top of the stack), motor bump to the front.
        Yaw 0 assumes the driver's 0 deg points forward; flip to ${pi} if obstacles in front show up behind. -->
   <link name="laser"/>
   <joint name="laser_joint" type="fixed">
     <parent link="base_footprint"/>
     <child link="laser"/>
-    <origin xyz="-0.035 0 0.210" rpy="0 0 0"/>
+    <origin xyz="${laser_x} 0 ${laser_z}" rpy="0 0 0"/>
   </joint>
 
 </robot>

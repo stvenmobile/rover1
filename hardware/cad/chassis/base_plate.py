@@ -1,5 +1,5 @@
 """
-rover1 base plate v15: one-piece replacement for the broken base, built in the same frame as
+rover1 base plate v16: one-piece replacement for the broken base, built in the same frame as
 jetson_deck.py / lidar_plate.py so the posts and side walls line up with the layers above.
 
 Frame: X across the rover (0..180, wheels outside X=0 and X=180), Y up (plate 0..7, tabs to 12),
@@ -15,13 +15,14 @@ Everything else is new:
   - ESP32 (Maker-ESP32-Pro) and buck-boost (ZK-SJVA-4X) holes for M4 standoffs, M4 nut traps underneath,
   - cable pass-throughs, zip-tie slot pairs, and wheel guard fences along both sides.
 
-Run: python3 base_plate.py <outdir> <base_Motor_A.STL> [mask_template.STL]
+Run: python3 base_plate.py <outdir> base_outline.json [wall_template.stl]   (v16; older versions took base_Motor_A.STL)
 Needs numpy, trimesh, manifold3d, shapely, networkx.
 """
 import sys, os, numpy as np, trimesh, shapely
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
 import manifold3d as mf
+import frame as F   # v16: sandwich frame layout (8 mm rods + M3 side rods)
 
 T = 7.0            # plate thickness (same as the original, keeps the tab tops and post heights unchanged)
 TAB_TOP = 12.0     # top of the post / wall tabs (same as the original)
@@ -57,7 +58,7 @@ NUT4_AF, NUT4_H = 7.0 + 0.3, T - 2.0
 # v13 (Steve): ESP32 spacing +0.5 short side / +1.0 long side, same centre; buck moved out, outer holes 16 mm
 # from the plate's side edge (X=180).
 ESP32 = dict(c=(59.0, 98.0), dx=48.5, dz=72.7)      # Maker-ESP32-Pro, holes X 34.75..83.25
-BUCK = dict(c=(180.0 - 16.0 - 41.4 / 2, 98.0), dx=41.4, dz=59.4)   # ZK-SJVA-4X, holes X 122.6..164
+BUCK = dict(c=(180.0 - 16.0 - 41.4 / 2 - 14.0, 98.0), dx=41.4, dz=59.4)   # ZK-SJVA-4X; v16 (Steve): 14 mm toward the centre, holes X 108.6..150
 # v13 (Steve): bosses on top for M4 x 5 mm heat-set inserts instead of through holes + nut pockets
 BOSS_D, BOSS_H = 10.0, 4.0     # boss diameter, height above the plate top
 # v15 (Steve): his inserts are 5.0 mm OD x 5 mm; 5.6 let them drop in. 4.3 = OD - 0.7 (usual heat-set interference)
@@ -153,14 +154,22 @@ def mask_footprint(stl, clear=2.0):
 def rect4(c, dx, dz):
     return [(c[0] + sx * dx / 2, c[1] + sz * dz / 2) for sx in (-1, 1) for sz in (-1, 1)]
 
-def build(stl):
-    outline, tabs, tab_holes, tab_tops = from_original(stl)
+def load_outline(path):
+    """v16: the plate outline is stored in base_outline.json (made once from base_Motor_A.STL), no STL needed"""
+    import json
+    return F.widen(Polygon(json.load(open(path))['outline'])), [], [], []   # v16: 4 mm wider each side
+
+def build(src):
+    outline, tabs, tab_holes, tab_tops = load_outline(src) if src.endswith('.json') else from_original(src)
     info = dict(tab_holes=[(round(x, 2), round(z, 2)) for x, z in tab_holes])
     # --- plate body with filleted tab roots (plan view) ---
+    # v16 (Steve): no raised tabs any more, the plate is flat on both faces (sandwich frame)
+    tabs = []; tab_tops = []; tab_holes = []
     body2d = unary_union([outline] + tabs)
     closed = body2d.buffer(TAB_FILLET).buffer(-TAB_FILLET)
-    near_tabs = unary_union([t.buffer(TAB_FILLET * 2) for t in tabs])
-    body2d = unary_union([body2d, closed.intersection(near_tabs)])
+    if tabs:
+        near_tabs = unary_union([t.buffer(TAB_FILLET * 2) for t in tabs])
+        body2d = unary_union([body2d, closed.intersection(near_tabs)])
     body2d = Polygon(body2d.exterior) if body2d.geom_type == 'Polygon' else body2d
     solid = extrude(body2d, 0, T)
     # --- tabs: v9 = original shape above the plate top; below it, the overhang is filled down to the plate
@@ -189,6 +198,9 @@ def build(stl):
         board_holes += rect4(b['c'], b['dx'], b['dz'])
     for x, z in board_holes:
         solid = solid + ycyl(x, z, BOSS_D / 2, T - 0.01, T + BOSS_H)
+    for x, z in F.M3:                      # v16: side-rod insert bosses on top (height 0 = insert straight in the plate)
+        if F.M3_BOSS_H > 0:
+            solid = solid + ycyl(x, z, F.M3_BOSS_D / 2, T - 0.01, T + F.M3_BOSS_H)
     # --- cuts ---
     cut = None
     def add(c):
@@ -196,6 +208,17 @@ def build(stl):
         cut = c if cut is None else cut + c
     for x, z in tab_holes:
         add(ycyl(x, z, HOLE_M3 / 2))
+    # v16: 8 mm rod pockets on top (M4 x 16 from below) and M3 side-rod holes
+    for x, z in F.ROD8:
+        add(ycyl(x, z, F.ROD_HOLE / 2, T - F.ROD_POCKET, T + 1))
+        add(ycyl(x, z, F.ROD_SCREW / 2))
+    for x, z in F.M3:
+        if getattr(F, 'M3_THROUGH', False):     # v17: through hole + flush hex pocket on top for the upper nut
+            add(ycyl(x, z, F.M3_HOLE / 2))
+            r = F.M3_NUT_AF / 3 ** 0.5
+            add(mf.Manifold.cylinder(F.M3_NUT_DEPTH + 1, r, r, 6).rotate([-90, 0, 0]).translate([x, T - F.M3_NUT_DEPTH, z]))
+        else:                                   # v16: blind M3 insert hole from the boss top (boss added above)
+            add(ycyl(x, z, F.M3_INSERT_D / 2, T + F.M3_BOSS_H - F.M3_INSERT_DEPTH, T + F.M3_BOSS_H + 1))
     for x, z in board_holes:
         add(ycyl(x, z, INSERT_D / 2, T + BOSS_H - INSERT_DEPTH, T + BOSS_H + 1))
     br = []
@@ -219,6 +242,7 @@ def build(stl):
     # v5 (Steve): an opening in each corner, its outer side following the plate outline (EDGE_WALL in from
     # the edge), kept clear of the post tab, bracket holes and board holes. The front two take the power leads.
     keep_out = unary_union([t.buffer(5.0) for t in tabs] + MASK_KEEP
+                           + [Point(x, z).buffer(8.0) for x, z in F.ROD8]
                            + [Point(x, z).buffer(NUT_AF / 3 ** 0.5 + 5.0) for x, z in br]
                            + [Point(x, z).buffer(NUT4_AF / 3 ** 0.5 + 3.0) for x, z in board_holes])
     corner = shapely.box(CORNER_BOX[0], 8, CORNER_BOX[1], CORNER_BOX[2])
@@ -240,8 +264,8 @@ def build(stl):
             add(extrude(s, -1, T + 1))
     # zip-tie slot pairs: along both sides inboard of the fences, beside the boards and the pass-throughs
     ties = []
-    for x in (22.0, 158.0):
-        for z in (55.0, 85.0, 111.0, 141.0):   # v13: outer pairs moved off the buck bosses
+    for x in (22.0, 158.0):                # v16 (Steve): only the pairs between the bracket outlines stay
+        for z in (88.0, 111.0):            # (88 was 85: now clear of the front spacer, which ends at Z 85)
             ties.append((x, z, 'z'))
     for x, z in ():   # v12: the centre tie pairs are gone (under the battery holder)
         ties.append((x, z, 'x'))
@@ -264,4 +288,4 @@ if __name__ == '__main__':
     plate, info, _ = build(sys.argv[2])
     print(info)
     print('genus', plate.genus(), 'volume', round(plate.volume(), 1), 'bbox', plate.bounding_box())
-    m2tm(plate).export(os.path.join(out, 'base_plate_v15.stl'))
+    m2tm(plate).export(os.path.join(out, 'base_plate_v17.stl'))
