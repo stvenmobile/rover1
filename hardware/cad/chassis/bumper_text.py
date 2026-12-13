@@ -20,7 +20,10 @@ def glyphs():
     s = min(CAP_H / (maxy - miny), MAX_W / (maxx - minx))
     g = shapely.affinity.scale(g, s, s, origin=(minx, miny))
     minx, miny, maxx, maxy = g.bounds
-    return shapely.affinity.translate(g, 90 - (minx + maxx) / 2, Y_MID - (miny + maxy) / 2)
+    g = shapely.affinity.translate(g, 90 - (minx + maxx) / 2, Y_MID - (miny + maxy) / 2)
+    # v4.1 fix (Steve: text read mirrored): seen from in front of the robot (looking toward +Z, Y up) the viewer's
+    # right is -X, so the glyphs are mirrored in X to read correctly
+    return shapely.affinity.scale(g, -1, 1, origin=(90, 0))
 
 def text_body():
     g = glyphs()
