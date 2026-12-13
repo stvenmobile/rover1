@@ -21,4 +21,10 @@ Photos marked "upside down" show the rover resting on its spacer rods with the u
 | `10_battery_leads_bumper_off.jpg` | Front of the battery tunnel with the bumper removed (upside down). The battery's main lead and balance plug come out here; the four brass heat-set inserts take the bumper's M3x20 screws. |
 | `11_bumper_top_view.jpg` | Bumper fitted, seen from above the upside-down rover: it wraps the front of the battery holder and closes the tunnel. |
 
-Next step: power wiring to the Maker-ESP32-Pro and the buck converter.
+## Step 2: power wiring (in progress)
+
+| Photo | Shows |
+| :--- | :--- |
+| `12_power_wiring_inside_base.jpg` | Looking down into level 1, back wall on the right. The ZK-SJVA-4X buck-boost converter is screwed to its bosses on the base plate, with the barrel-plug lead for the Jetson coming off it. The fuse holder and power switch sit in the back wall of the level 1 frame (battery + -> fuse -> switch -> ESP32 board and buck). The brass heat-set inserts in the middle are for the Maker-ESP32-Pro, not fitted yet; a motor encoder cable is waiting for it. |
+
+More photos to come once the ESP32 board is wired.
