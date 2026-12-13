@@ -3,7 +3,7 @@ switch. Part frame = the plain wall's (front face Z 8, flat 4 mm panel at X 50..
 at the back, so part X 70 / 110 end up at X 110 / 70 seen from behind... both holes are on the flat panel."""
 import sys, numpy as np, trimesh, shapely
 from shapely.geometry import Point
-import frame as F
+import coords as F
 from walls import m2tm, tm2m
 from eyes import zext
 

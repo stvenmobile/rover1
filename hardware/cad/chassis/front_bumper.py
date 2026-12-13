@@ -150,10 +150,10 @@ if __name__ == '__main__':
     txt = txt + T.stripe_body(Y_BOT + 5.0)  # v4 (Steve): raised stripe all the way across the middle of the bottom 10 mm
     b = b - txt
     print('parts', len(b.decompose()), 'vol', round(b.volume()), 'bbox', np.round(b.bounding_box(), 1))
-    m2tm(b).export(os.path.join(out, 'front_bumper_v5_installed.stl'))
-    m2tm(txt).export(os.path.join(out, 'front_bumper_v5_text_installed.stl'))
+    m2tm(b).export(os.path.join(out, 'front_bumper_v7_installed.stl'))
+    m2tm(txt).export(os.path.join(out, 'front_bumper_v7_text_installed.stl'))
     def bed(m):                            # top edge (Y_TOP) down on the bed; same shift for body and text
         return m.rotate([-90, 0, 0]).translate([0, 0, -b.rotate([-90, 0, 0]).bounding_box()[2]])
-    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v5.stl'))
-    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v5_text.stl'))
-    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v5_one_colour.stl'))
+    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v7.stl'))
+    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v7_text.stl'))
+    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v7_one_colour.stl'))

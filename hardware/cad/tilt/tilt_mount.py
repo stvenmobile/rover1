@@ -13,7 +13,7 @@ has a printed 6 mm pin that is the axle in the bearing bore. Servo tab holes are
 v5.3 (2026-12-03): board opening 26.8 wide, bearing moved outboard (13.4..18.4), cheek 4.4 thick with a
 counterbore, flat print base on the cradle's bottom edge (print standing on it).
 v6 (2026-12-03): pivot on a 608ZZ (8x22x7) pressed into the right cheek from the inside, with a 1 mm lip on the
-outer face. A printed hollow sleeve (tilt_pivot_sleeve.stl, 7.95 OD, 5.6 ID) goes from outside through the inner
+outer face. A printed hollow sleeve (tilt_pivot_sleeve_v6.stl, 7.95 OD, 5.6 ID) goes from outside through the inner
 race into a socket in the cradle arm, so a driver up to ~5.4 mm reaches the horn screw (before or after the
 sleeve). Cradle plate moved out 0.7 mm (STANDOFF 2.7) to clear that driver. Cheek 17.0..25.0, so the cover is
 wider and deeper and is notched around the mask's standoff column. Servo tab holes are M3 self-tap pilots.
@@ -282,16 +282,16 @@ if __name__ == '__main__':
     sv = sorted(servo(), key=lambda m: -m.volume())
     body, horn = sv[0], sv[1]                 # body (with tabs), horn; spline is the smallest
     rest = mf.Manifold.batch_boolean(sv[2:] + [body], mf.OpType.Add) if len(sv) > 2 else body
-    to_tri(cr.rotate([90, 0, 0]).translate([0, 0, -PY0])).export(os.path.join(out, 'tilt_cradle.stl'))   # v5.3: prints standing on the bottom edge
-    to_tri(fr).export(os.path.join(out, 'tilt_frame.stl'))
+    to_tri(cr.rotate([90, 0, 0]).translate([0, 0, -PY0])).export(os.path.join(out, 'tilt_cradle_v6.stl'))   # v5.3: prints standing on the bottom edge
+    to_tri(fr).export(os.path.join(out, 'tilt_frame_v6.stl'))
     pl = sleeve()
-    to_tri(pl.translate([-(CHEEK_R[1] - 0.1), 0, 0]).rotate([0, 90, 0])).export(os.path.join(out, 'tilt_pivot_sleeve.stl'))
+    to_tri(pl.translate([-(CHEEK_R[1] - 0.1), 0, 0]).rotate([0, 90, 0])).export(os.path.join(out, 'tilt_pivot_sleeve_v6.stl'))
     plz = pl.translate([0, 0, AX_Z])
     print('sleeve-frame overlap', round((plz ^ fr).volume(), 3), 'plug-cradle gap', [round(plz.min_gap(rot_axis(cr.translate([0, 0, AX_Z]), a), 5), 2) for a in (-30, 0, 30)])
     if len(sys.argv) > 2: load_mask(sys.argv[2])
     cv = cover()
     if MASK is not None: print('cover-mask overlap', round((cv ^ MASK).volume(), 3), 'frame-mask overlap', round((fr ^ MASK).volume(), 3))
-    to_tri(cv.translate([0, 0, -(COVER_Z + COVER_T)]).rotate([180, 0, 0])).export(os.path.join(out, 'tilt_cover.stl'))
+    to_tri(cv.translate([0, 0, -(COVER_Z + COVER_T)]).rotate([180, 0, 0])).export(os.path.join(out, 'tilt_cover_v6.stl'))
     print('cover window', [round(w, 1) for w in WIN], 'cover bbox', cv.bounding_box())
     print('cover-frame overlap', round((cv ^ fr).volume(), 2), 'cover-servo gap', round(cv.min_gap(body, 10), 2))
     for a in (-25, 0, 25):

@@ -8,7 +8,7 @@ the bore a pointed top, so the wall still prints standing with no supports."""
 import sys, numpy as np, trimesh, shapely
 from shapely.geometry import Point, Polygon
 import manifold3d as mf
-import frame as F
+import coords as F
 from walls import m2tm, tm2m
 
 EYE_X = (66.0, 114.0); EYE_Y = F.WALL_H / 2     # v2: 2 mm further in each (bigger hole, flat front panel X 50..130)

@@ -2,14 +2,14 @@
 
 Three flat plates clamped by four 8 mm stainless spacer rods (M4 threaded through). Front and back walls carry
 the rods in a boss at each bend. Decorative louvred side walls ride on four M3 threaded rods. Layout constants are
-in `frame.py` (plate frame: X across 0..180, Y up, Z front 8 .. back 188; front = battery/bumper end).
+in `coords.py` (plate frame: X across 0..180, Y up, Z front 8 .. back 188; front = battery/bumper end).
 
 ## Print list
 
 | Part | File | Qty | Notes |
 | :--- | :--- | :--- | :--- |
 | Base plate v17 | `base_plate_v17.stl` | 1 | 180 wide; flat, no raised tabs; 8.4 x 1 mm rod pockets on top, 4.5 holes for M4x16 from below; M3 side rods go THROUGH (3.4) with a flush hex pocket on top for the upper nut (v16 had blind insert holes: drill those through to 3.4); zip-tie pairs only between the bracket outlines (Z 88, 111); buck converter 14 mm closer to the centre (holes X 108.6..150). Board bosses: 4.3 holes for M4 heat-set inserts (5.0 OD), melted in. Bosses up. |
-| Jetson deck v9 | `deck_jetson_v9.stl` | 1 | 180 wide; deck v8 (M2.5 inserts) flattened: tabs and edge walls removed, 8.4 rod through holes, 3.4 M3 holes. Bosses up. |
+| Jetson deck v10 | `deck_plate_v10.stl` | 1 | 180 wide; deck v9 (deck v8 with M2.5 inserts, flattened: tabs and edge walls removed, 8.4 rod through holes, 3.4 M3 holes) changed by `deck_plate.py` (Steve, 2026-12-13). Bosses up. |
 | Lidar plate v4 | `lidar_plate_v4.stl` | 1 | 180 wide; lidar plate v2 flattened: blind 8.4 x 3 mm rod pockets UNDERNEATH (no screw holes, clean top), 3.4 M3 holes. The M3 side rods clamp the stack. |
 | Level-1 frame | `frame_level1_v7.stl` | 1 | v7 (Steve, 2026-12-10): rod holes opened up so the frame slides on easily: 8 mm rods 8.4 -> 8.8, M3 side rods 3.4 -> 3.6, each with a 0.6 mm 45 deg lead-in chamfer top and bottom (`frame_holes.py`, from v6). Otherwise same as v6: One ring per level (Steve, 2026-12-08): camera wall (front) + fuse/switch wall (back) + 4 mm bottom rails along both sides + two full-height rod pads per side (M3 side rods through them). Front/back walls keep the 8.4 rod bosses and fillets. v2: corner walls close the slots between the front/back walls and the side panels, standing 1 mm proud of the panels (paint line), with a half-lap lip behind each panel end. v3: the corners are solid (no air space inside the curve). v5 (Steve): a 4 mm top rail matches the bottom rail on both sides (blue edge top and bottom of the vents, stiffer ring). v6 (Steve): the corners run straight into the rod pads (no gap) and the inside is smooth, following the wall's inner line down to the pad face. Prints standing; the top rails need (tree) supports (181.4 x 180 x 47.3). |
 | Level-2 frame | `frame_level2_v8.stl` | 1 | v8 (2026-12-10): same looser rod holes as level-1 v7 (`frame_holes.py`, from v7). Otherwise same as v7: Same ring with the eyes wall (front) and the plain wall (back). v7 (Steve): eyes v2 - 25.5 mm holes 48 mm apart, housings for the wider diffuser cup, M2 pilots at 16.4 mm. |
@@ -17,7 +17,7 @@ in `frame.py` (plate frame: X across 0..180, Y up, Z front 8 .. back 188; front 
 | Eye diffuser | `eye_diffuser_v2.stl` | 2 | v2 (Steve): cup with a flat 23.6 mm face (1 mm), the 23 mm Jewel sits inside it. Goes in from inside the frame; its 28 mm flange bears on the wall. White or natural PETG, face down. |
 | Eye cap | `eye_cap_v2.stl` | 2 | v2: two rims, the outer holds the diffuser flange, the inner clamps the Jewel's edge inside the cup; 18 mm centre opening leaves the solder pads reachable. 2 x M2x6 self-tap each. |
 | Battery holder v9 | `battery_holder_v9.stl` | 1 | Front flush with the plate edge, caster tower +25 mm. Top and bottom tab on each side of the mouth (4 x M3 heat-set inserts, 3.7 hole) with a 14 mm gap between them for the battery leads, and a 4 mm fillet where each tab meets the tunnel wall. |
-| Front bumper v6 | `front_bumper_v6.stl` + `front_bumper_v6_text.stl` | 1 | 4 x M3x12 into the holder's ear inserts (bottom pair through the gate bar, top pair through D-shaped bosses). v3 (Steve): raised ROVER lettering (Inter ExtraBold, 52 x 11.6 mm, 1 mm proud) between the screws. v4 (Steve): bottom edge raised to 10 mm below the lower screw heads (45.5 below the plate) and a 3.5 mm raised stripe along the whole bumper, centred in that bottom 10 mm (in the text STL). v5: lettering un-mirrored (v4 read backwards from the front). v6 (Steve): ROVER 8 mm tall inside a raised 48 x 17 mm licence-plate border (in the text STL). Body and text are separate STLs in the same position: load both as one object with two parts and give the text its own filament (dark grey bumper, red letters). `front_bumper_v6_one_colour.stl` = both merged. Print top edge down, no supports. |
+| Front bumper v7 | `front_bumper_v7.stl` + `front_bumper_v7_text.stl` | 1 | 4 x M3x12 into the holder's ear inserts (bottom pair through the gate bar, top pair through D-shaped bosses). v3 (Steve): raised ROVER lettering (Inter ExtraBold, 52 x 11.6 mm, 1 mm proud) between the screws. v4 (Steve): bottom edge raised to 10 mm below the lower screw heads (45.5 below the plate) and a 3.5 mm raised stripe along the whole bumper, centred in that bottom 10 mm (in the text STL). v5: lettering un-mirrored (v4 read backwards from the front). v6 (Steve): ROVER 8 mm tall inside a raised 48 x 17 mm licence-plate border (in the text STL). Body and text are separate STLs in the same position: load both as one object with two parts and give the text its own filament (dark grey bumper, red letters). v7: current print. `front_bumper_v7_one_colour.stl` = both merged; `front_bumper_v7_ams.stl` / `front_bumper_v7_ams.3mf` = the two-colour (AMS) print set-up. Print top edge down, no supports. |
 | Motor spacer v2 | `motor_spacer_25mm_v2.stl` | 4 | 40 x 40 x 25, M3x40 bracket screws. Extra 3.4 hole + hex nut pocket (top face, against the plate) for the lower nut of the M3 side rod: fit with the pocket on the OUTBOARD side. Bracket screws: M3x40 countersunk, head from the TOP of the base, nut under the bracket foot (see Hardware). |
 
 ## Hardware
@@ -39,7 +39,25 @@ Chain them: ESP32 data -> eye 1 DIN, eye 1 DOUT -> eye 2 DIN; both on 5 V and GN
 
 ## Scripts
 
-`frame.py` (layout), `base_plate.py` (needs `base_outline.json`, `wall_template.stl`),
-`frame_plates.py` (deck v9 / lidar v4 from deck v8 / lidar v2 STLs), `walls.py` (needs `wall_template.stl` and the
-camera mask from rover1-tilt), `battery_holder.py`, `front_bumper.py` (needs `battery_holder.py`, `bumper_text.py`), `motor_spacer.py`, `eyes.py` and `lower_back_wall.py` (need `wall_installed.stl` from walls.py), `frame_holes.py` (looser rod holes: level-1 v6 -> v7, level-2 v7 -> v8), `frames.py` (joins the walls into the level frames and makes the side panels; run walls.py, eyes.py, lower_back_wall.py first).
+`coords.py` (layout constants, imported by the others), `base_plate.py` (needs `base_outline.json`, `wall_template.stl`),
+`flat_plates.py` (deck v9 / lidar v4 from deck v8 / lidar v2 STLs), `deck_plate.py` (deck v10 from deck v9), `walls.py` (needs `wall_template.stl` and the
+camera mask `mask_RaspberryPiCameraV2_tilt.stl`), `battery_holder.py`, `front_bumper.py` (needs `battery_holder.py`, `bumper_text.py`), `motor_spacer.py`, `eyes.py` and `lower_back_wall.py` (need `wall_installed.stl` from walls.py), `frame_holes.py` (looser rod holes: level-1 v6 -> v7, level-2 v7 -> v8), `frames.py` (joins the walls into the level frames and makes the side panels; run walls.py, eyes.py, lower_back_wall.py first).
 Fit check 2026-12-06: no overlaps between plates, walls, side walls and rods.
+
+## Rebuilding
+
+The committed STLs are the ones to print; you only need the scripts to change a part. Some scripts start from an
+older STL that is no longer in the repo (removed in commit d809604 to keep only current parts). Restore the one you
+need from git history next to the script, for example:
+
+    git show d809604^:hardware/cad/deck/deck_jetson_v8_m25.stl > deck_jetson_v8_m25.stl
+
+| Script | Needs (removed in d809604) | Path in d809604^ |
+| :--- | :--- | :--- |
+| `flat_plates.py` | `deck_jetson_v8_m25.stl`, `lidar_plate_v2.stl` | `hardware/cad/deck/` |
+| `deck_plate.py` | `deck_jetson_v9.stl` | `hardware/cad/chassis/` |
+| `frame_holes.py` | `frame_level1_v6.stl`, `frame_level2_v7.stl` | `hardware/cad/chassis/` for level 1 (level 2 v7 was never committed). Both are also what `frames.py` writes, so you can rebuild them instead. |
+| `walls.py` | `mask_RaspberryPiCameraV2_tilt.stl` | `hardware/cad/deck/` |
+
+`deck_jetson_v8_m25.stl` and `lidar_plate_v2.stl` can also be rebuilt from scratch with `jetson_deck.py` and
+`lidar_plate.py` in `hardware/cad/legacy/` (see its README).

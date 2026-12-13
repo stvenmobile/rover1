@@ -4,7 +4,7 @@ with a 0.6 mm 45 deg lead-in chamfer at top and bottom. frame_level1_v6 -> v7, f
 Print frame: STL = (x + 0.7, 188 - z, y) of the plate frame (X across, Y up, Z front..back).
 Run in this folder: python3 frame_holes.py"""
 import numpy as np, trimesh, manifold3d as mf
-import frame as F
+import coords as F
 R8, R3, CH = 8.8 / 2, 3.6 / 2, 0.6
 H = F.WALL_H
 

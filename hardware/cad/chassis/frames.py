@@ -8,7 +8,7 @@ import sys, numpy as np, trimesh, shapely
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 import manifold3d as mf
-import frame as F
+import coords as F
 import base_plate as bp
 from walls import m2tm, tm2m
 

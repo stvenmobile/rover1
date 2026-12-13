@@ -7,7 +7,7 @@ rover1 Jetson deck v10 from deck_jetson_v9.stl (Steve, 2026-12-13):
   round ends: (26, 76) and (26, 120). 6.6 through, 12 mm counterbore from below leaving a 3 mm top wall (as before).
   The deck's own left slot (same footprint) is filled and replaced by a smaller 14 x 24 cable slot between them.
   Old antenna holes at (24, 56) / (24, 140) are filled. lidar_plate_v4 is unchanged.
-Run: python3 deck_v10.py <outdir> [deck_jetson_v9.stl]
+Run: python3 deck_plate.py <outdir> [deck_jetson_v9.stl]
 """
 import sys, os, numpy as np, trimesh
 import manifold3d as mf
@@ -49,4 +49,4 @@ if __name__ == '__main__':
     src = sys.argv[2] if len(sys.argv) > 2 else os.path.join(here, 'deck_jetson_v9.stl')
     d, dropped = build(src)
     print('deck v10: genus', d.genus(), 'vol', round(d.volume()), 'dropped', dropped, 'bbox', np.round(d.bounding_box(), 2))
-    m2tm(d).export(os.path.join(sys.argv[1], 'deck_jetson_v10.stl'))
+    m2tm(d).export(os.path.join(sys.argv[1], 'deck_plate_v10.stl'))

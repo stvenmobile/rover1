@@ -4,12 +4,12 @@ rover1 sandwich frame: Jetson deck v9 and lidar plate v3, made from deck v8 / li
   the plate top except the Jetson bosses), and the tab ears outside the plate outline are gone;
 - 8 mm rod holes: deck 8.4 through; lidar plate 8.4 x 1 mm pocket on the underside + 4.5 through for the M4 x 16;
 - M3 side-rod holes 3.4 through; plate filled solid round every rod hole first (r 8 / r 5).
-Run: python3 frame_plates.py <outdir> <deck_jetson_v8_m25.stl> <lidar_plate_v2.stl>
+Run: python3 flat_plates.py <outdir> <deck_jetson_v8_m25.stl> <lidar_plate_v2.stl>
 """
 import sys, os, numpy as np, trimesh, shapely
 from shapely.geometry import Polygon
 import manifold3d as mf
-import frame as F
+import coords as F
 
 T = F.PLATE_T
 def tm2m(t): return mf.Manifold(mf.Mesh(np.asarray(t.vertices, np.float32), np.asarray(t.faces, np.uint32)))
