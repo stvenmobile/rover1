@@ -30,4 +30,13 @@ Photos marked "upside down" show the rover resting on its spacer rods with the u
 | :--- | :--- |
 | `15_power_wiring_inside_base.jpg` | Looking down into level 1, back wall on the right. The ZK-SJVA-4X buck-boost converter is screwed to its bosses on the base plate, with the barrel-plug lead for the Jetson coming off it. The fuse holder and power switch sit in the back wall of the level 1 frame (battery + -> fuse -> switch -> ESP32 board and buck). The brass heat-set inserts in the middle are for the Maker-ESP32-Pro, not fitted yet; a motor encoder cable is waiting for it. |
 
+| `16_level1_wiring_closeup.jpg` | Back half of level 1 with the wiring in progress. Battery lead with its connector at the back, the wiring at the fuse holder and switch on the back wall, the ESP32 board's heat-set inserts still empty, and an encoder cable laid across the plate. |
+| `17_level1_wiring_overview.jpg` | All of level 1 from above, back wall on the left. Buck-boost converter at the bottom showing 19.05 V out, Jetson barrel-plug lead next to it, encoder cables routed round the edge, ESP32 board inserts in the middle. |
+
+### Power wiring notes
+
+- **Common ground:** all grounds (battery minus, buck converter in and out, ESP32 board) are tied to one ground screw on the base plate near the buck converter.
+- **Charging jack:** the panel-mount barrel jack is wired straight to battery plus and minus, so the battery can be charged in place with the power switch OFF. The robot cannot be powered on while it is charging.
+- Battery plus -> fuse -> switch -> splits to the ESP32 board and the buck converter; the buck feeds the Jetson (19 V).
+
 More photos to come once the ESP32 board is wired.
