@@ -65,7 +65,7 @@ the URDF). See `hardware/cad/legacy/README.md` for the deck versions (the curren
 
 The bottom layer was redesigned after a crash on 2026-12-03 (a USB cable caught in a wheel and tore the
 layers above off the old two-piece motor plate). The new base is one piece with stronger tabs; see
-`hardware/cad/base/README.md` and the build photos in `docs/build/base/`.
+`hardware/cad/base/README.md` and the prototype build photos in `docs/build/prototype/base/`. Current build photos: `docs/build/chassis/`.
 
 ### Motor wiring (confirmed)
 
@@ -240,7 +240,7 @@ were used by that design. The IMU may come back later to improve odometry for na
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
-| 3.1.0 | 2026-12-05 | New one-piece base plate and battery holder with caster tower (`hardware/cad/base/`), build photos in `docs/build/base/`. |
+| 3.1.0 | 2026-12-05 | New one-piece base plate and battery holder with caster tower (`hardware/cad/base/`), build photos in `docs/build/base/` (now `docs/build/prototype/base/`). |
 | 3.0.0 | 2026-12-04 | All hardware built and working. Status of every part updated (wide-angle IMX219, tilt -30..+40, lidar deck, battery monitor, 3S LiPo). ROS 2 packages, web page section, flashing through the Jetson, llc 0.3.2. Mapping in progress with an RViz workstation. |
 | 2.3.0 | 2026-11-26 | Camera tilt servo: llc v0.2.0 `C`/`U` commands, tilt mount CAD. |
 | 2.2.0 | 2026-11-25 | Low-level controller firmware v0.1.0 described (in progress). |
