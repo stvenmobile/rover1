@@ -16,6 +16,7 @@ Frame = battery_holder.py's (X across, Y up with the plate underside at 0, front
 Run: python3 front_bumper.py <outdir>   (needs battery_holder.py next to it)
 v3 (Steve, 2026-12-08): raised "ROVER" (bumper_text.py), 1 mm proud, as a separate text STL in the same position
 for a second colour (dark grey bumper, red letters).
+v5: ROVER was mirrored (read from the front, the viewer's right is -X); fixed in bumper_text.py.
 v4 (Steve): bottom edge 10 mm below the lower screw heads (-45.5) and a 3.5 mm raised red stripe along the whole
 bumper centred in that bottom 10 mm (part of the text STL).
 """
@@ -149,10 +150,10 @@ if __name__ == '__main__':
     txt = txt + T.stripe_body(Y_BOT + 5.0)  # v4 (Steve): raised stripe all the way across the middle of the bottom 10 mm
     b = b - txt
     print('parts', len(b.decompose()), 'vol', round(b.volume()), 'bbox', np.round(b.bounding_box(), 1))
-    m2tm(b).export(os.path.join(out, 'front_bumper_v4_installed.stl'))
-    m2tm(txt).export(os.path.join(out, 'front_bumper_v4_text_installed.stl'))
+    m2tm(b).export(os.path.join(out, 'front_bumper_v7_installed.stl'))
+    m2tm(txt).export(os.path.join(out, 'front_bumper_v7_text_installed.stl'))
     def bed(m):                            # top edge (Y_TOP) down on the bed; same shift for body and text
         return m.rotate([-90, 0, 0]).translate([0, 0, -b.rotate([-90, 0, 0]).bounding_box()[2]])
-    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v4.stl'))
-    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v4_text.stl'))
-    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v4_one_colour.stl'))
+    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v7.stl'))
+    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v7_text.stl'))
+    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v7_one_colour.stl'))

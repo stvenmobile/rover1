@@ -58,10 +58,10 @@ The front and back "masks" (148 x 54.5 mm) fill the gap between two decks and ca
 | 1 (bottom) | `base_plate_v15` + `battery_holder_v5` (`hardware/cad/base/`), one piece each | Motors, battery and caster underneath; buck converter and ESP32 on top | rebuilt 2026-12-05 |
 | 1 to 2 | `mask_pi_camera_modified` (front), `mask_template_modified` (back) | Camera at the front | built |
 | 2 | `base_RaspberryPi_B` x2 | Jetson Orin Nano | built |
-| 3 (top) | `deck_jetson_v4` + lidar plate (`hardware/cad/deck/`) | Jetson Orin Nano and RPLidar A1 | built |
+| 3 (top) | `deck_jetson_v4` + lidar plate (now `hardware/cad/legacy/`) | Jetson Orin Nano and RPLidar A1 | built |
 
 The lidar sits 35 mm behind the axle with its scan plane 210 mm above the floor (the `laser` link in
-the URDF). See `hardware/cad/deck/README.md` for the deck versions.
+the URDF). See `hardware/cad/legacy/README.md` for the deck versions (the current chassis is in `hardware/cad/chassis/`).
 
 The bottom layer was redesigned after a crash on 2026-12-03 (a USB cable caught in a wheel and tore the
 layers above off the old two-piece motor plate). The new base is one piece with stronger tabs; see
@@ -151,15 +151,15 @@ v6.4 (2026-12-04). A frame screws onto the OUTSIDE of the front mask (between th
 through the two holes the old lens holder used; the camera sits 14.3 mm right of the mask centre (seen
 from the front) on a cradle that pivots 19 mm in front of the mask. One side is driven by the servo
 (DS-929MG through the frame window, tabs on M3 self-tapping screws). The other side turns in a 608ZZ
-bearing pressed into the frame's right cheek; a printed hollow sleeve (`tilt_pivot_sleeve.stl`) goes
+bearing pressed into the frame's right cheek; a printed hollow sleeve (`tilt_pivot_sleeve_v6.stl`) goes
 through the bearing into a socket in the cradle and is held there by an M3 x 12 self-tapping set
 screw driven up through the cradle's bottom ledge (no glue near the bearing), and a
 screwdriver up to ~5.4 mm reaches the horn screw through it. The camera board mounts on standoffs on
-the front of the cradle plate. `tilt_cover.stl` is a protective hood held by two M3 screws. Assemble
-with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradle.stl`,
-`tilt_frame.stl`, `tilt_cover.stl` and `tilt_pivot_sleeve.stl` and checks clearances over the tilt
+the front of the cradle plate. `tilt_cover_v6.stl` is a protective hood held by two M3 screws. Assemble
+with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradle_v6.stl`,
+`tilt_frame_v6.stl`, `tilt_cover_v6.stl` and `tilt_pivot_sleeve_v6.stl` (the v6.4 build) and checks clearances over the tilt
 range (servo model from `hardware/vitamins/servo_DS-929MG_ref.stl`). The ribbon passes through a slot
-in `hardware/cad/deck/mask_RaspberryPiCameraV2_tilt.stl`. Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
+in `mask_RaspberryPiCameraV2_tilt.stl` (removed in d809604; `git show d809604^:hardware/cad/deck/mask_RaspberryPiCameraV2_tilt.stl`). Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
 
 ### ROS 2 on the Jetson (`ros2/`)
 

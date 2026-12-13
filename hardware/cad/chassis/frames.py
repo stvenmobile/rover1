@@ -8,7 +8,7 @@ import sys, numpy as np, trimesh, shapely
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 import manifold3d as mf
-import frame as F
+import coords as F
 import base_plate as bp
 from walls import m2tm, tm2m
 
@@ -125,6 +125,7 @@ def build(front_stl, back_stl, outline):
     return fw + bw + ls + mirror_x(ls)
 
 if __name__ == '__main__':
+    VER = {'frame_level1': 'v6', 'frame_level2': 'v7'}   # v7: level-2 eyes v2 (wider diffuser, Jewel inside the cup)
     out = sys.argv[1]
     outline = bp.load_outline('base_outline.json')[0]
     for name, f, b in (('frame_level1', 'wall_camera_installed.stl', 'lower_back_wall_installed.stl'),
@@ -133,7 +134,7 @@ if __name__ == '__main__':
         print(name, 'parts', len(m.decompose()), np.round(m.bounding_box(), 1))
         m2tm(m).export(f'{out}/{name}_installed.stl')
         p = m.rotate([90, 0, 0]); bb = p.bounding_box()
-        m2tm(p.translate([-bb[0], -bb[1], -bb[2]])).export(f'{out}/{name}_v6.stl')
+        m2tm(p.translate([-bb[0], -bb[1], -bb[2]])).export(f'{out}/{name}_{VER[name]}.stl')
     sp = side_panel()
     print('panel parts', len(sp.decompose()), np.round(sp.bounding_box(), 1))
     m2tm(sp).export(f'{out}/side_panel_installed.stl')

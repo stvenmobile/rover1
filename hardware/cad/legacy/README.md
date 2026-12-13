@@ -1,10 +1,17 @@
+> **Legacy (2026-12-13).** This folder was `hardware/cad/deck/`. It holds the earlier deck/lidar designs and their
+> generator scripts, kept because the current chassis plates (`hardware/cad/chassis/`) were derived from them.
+> The STLs named below were removed in commit d809604 (restore with `git show d809604^:hardware/cad/deck/<file>`).
+> Renamed here: `base_RplidarA1_A.STL` / `base_RplidarA1_B.STL` -> `rplidar_a1_base_a.stl` / `rplidar_a1_base_b.stl`
+> (the two Weddell 2 `base_RplidarA1` half-plates), `lens_holder.STL` -> `lens_holder.stl`,
+> `lidar_serial_housing.STL` -> `lidar_serial_housing.stl`.
+
 # Jetson deck (lidar base, one piece)
 
 **v8 (2026-12-05, current, the one to print): `deck_jetson_v8_m25.stl`.** Renders: `render_v7_top.png`,
 `render_v8_boss.png`. v7 with blind holes for M2.5 heat-set inserts in the four Jetson bosses: 3.2 mm,
 6.5 mm deep from the boss top (5.9 mm of solid below). The Jetson uses M2.5 hardware (its carrier holes are
 ~2.7 mm). An M3 variant (3.7 mm hole, `INSERT=m3`) can be built but is unused and not committed.
-Build: `python3 jetson_deck.py . ../base_RplidarA1_A.STL ../base_RplidarA1_B.STL jetson_parts.stl`.
+Build: `python3 jetson_deck.py . rplidar_a1_base_a.stl rplidar_a1_base_b.stl jetson_parts.stl`.
 v5-v7 below were intermediate steps and their STLs are not committed.
 
 **v7: `deck_jetson_v7.stl`.** v6 without the M2.5 nut traps; the 2.8 mm Jetson
@@ -66,7 +73,7 @@ the deck is 180 x 196 x 7 mm, corner posts to 12 mm), with an Orin Nano Develope
   (`step_to_parts.py` makes `jetson_parts.stl` from it, used for the pockets and the clash check).
 
 Regenerate: `python3 step_to_parts.py <stp> jetson_parts.stl` then
-`python3 jetson_deck.py . ../base_RplidarA1_A.STL ../base_RplidarA1_B.STL jetson_parts.stl`
+`python3 jetson_deck.py . rplidar_a1_base_a.stl rplidar_a1_base_b.stl jetson_parts.stl`
 (needs numpy, trimesh, manifold3d, shapely, cadquery-ocp).
 
 ## Lidar shelf (for later)

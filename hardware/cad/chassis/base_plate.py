@@ -22,7 +22,7 @@ import sys, os, numpy as np, trimesh, shapely
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
 import manifold3d as mf
-import frame as F   # v16: sandwich frame layout (8 mm rods + M3 side rods)
+import coords as F   # v16: sandwich frame layout (8 mm rods + M3 side rods)
 
 T = 7.0            # plate thickness (same as the original, keeps the tab tops and post heights unchanged)
 TAB_TOP = 12.0     # top of the post / wall tabs (same as the original)

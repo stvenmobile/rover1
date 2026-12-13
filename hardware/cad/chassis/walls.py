@@ -14,7 +14,7 @@ import sys, os, numpy as np, trimesh, shapely
 from shapely.geometry import Polygon, Point, LineString
 from shapely.ops import unary_union
 import manifold3d as mf
-import frame as F
+import coords as F
 
 BOSS_R = 7.0
 FILLET_R = 3.0                        # boss-to-wall fillets (inside)
