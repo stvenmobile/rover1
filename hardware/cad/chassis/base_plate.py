@@ -288,4 +288,4 @@ if __name__ == '__main__':
     plate, info, _ = build(sys.argv[2])
     print(info)
     print('genus', plate.genus(), 'volume', round(plate.volume(), 1), 'bbox', plate.bounding_box())
-    m2tm(plate).export(os.path.join(out, 'base_plate_v17.stl'))
+    m2tm(plate).export(os.path.join(out, 'deck_base_plate_v17.stl'))

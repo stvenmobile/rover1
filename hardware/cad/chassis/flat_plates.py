@@ -83,4 +83,4 @@ if __name__ == '__main__':
     l, lout = flatten(lid)
     l = rods(l, lout, 'under')
     print('lidar v4: genus', l.genus(), 'vol', round(l.volume()), 'bbox', np.round(l.bounding_box(), 1))
-    m2tm(l).export(os.path.join(out_dir, 'lidar_plate_v4.stl'))
+    m2tm(l).export(os.path.join(out_dir, 'deck_lidar_plate_v4.stl'))
