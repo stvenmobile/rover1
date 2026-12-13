@@ -1,7 +1,9 @@
-# Bottom layer build (2026-12-05)
+# Bottom layer build (2026-12-05) - PROTOTYPE, obsolete
+
+> Archived. These photos show the earlier base (plate v14, battery holder v3, mask walls). The current build is in [`docs/build/chassis/`](../../chassis/README.md).
 
 The rebuilt bottom layer: base plate v14 (white PETG), battery holder v3, JGB37 motors, ball caster.
-CAD and notes: [`hardware/cad/base/`](../../../hardware/cad/base/).
+CAD and notes: [`hardware/cad/base/`](../../../../hardware/cad/base/) (removed from the repo; see git history).
 
 | Photo | Shows |
 | :--- | :--- |
