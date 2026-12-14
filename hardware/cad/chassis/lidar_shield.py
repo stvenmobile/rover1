@@ -1,14 +1,15 @@
 """
-rover1 lidar shield v1 (Steve, 2026-12-14): cosmetic wall round the RPLidar A1's 25 mm standoffs and its
+rover1 lidar shield v2 (Steve, 2026-12-14): cosmetic wall round the RPLidar A1's 25 mm standoffs and its
 6 mm triangular plate, from the lidar plate top up to the top of the triangular plate (just under the drive belt,
 far below the laser plane).
 - Outline of the A1's triangular plate (from the Slamtec A1M8 drawing, to be checked on the real unit):
   head circle d70, motor-end circle d40 whose centre is 42 mm from the head centre, and the four standoff
   corners (r6 round each hole). The head centre is 25 mm from the wide (56 mm) hole pair towards the head.
 - Wall 2 mm thick, 1.5 mm clear of that outline, open top and bottom.
-- Four 1.5 mm tabs inside the wall, one at each standoff, with a 2.9 mm hole: clamped between the standoff and the
-  lidar plate, so no extra screws. The lidar therefore sits 1.5 mm higher (top of its plate 32.5 above the deck).
-Print standing on the tabs (as installed), no supports.
+- v2 (Steve): screwed down on its own instead of tabs under the standoffs (v1), so the lidar height is unchanged
+  and the shield comes off without touching the lidar: four 3 mm lugs outside the wall at its base, 2.9 mm holes,
+  M2.5 x 6 screws into heat-set inserts in the lidar plate (SHIELD_HOLES in deck_lidar_plate.py).
+Print standing on its base (as installed), no supports.
 Coordinates: same plate frame as deck_lidar_plate.py (X across, Y up from the lidar plate top, Z front..back).
 Run: python3 lidar_shield.py <outdir>
 """
@@ -22,8 +23,9 @@ HEAD = (90.0, 63.0 + 25.0)            # head centre, 25 mm from the wide pair
 MOTOR = (90.0, HEAD[1] + 42.0)
 CORNER_R = 6.0
 GAP, WALL = 1.5, 2.0
-TAB_T, TAB_R, SCREW = 1.5, 8.0, 2.9
-H = 31.0 + TAB_T                      # standoff 25 + A1 plate 6, plus the tab under each standoff
+LUGS = [(48.0, 88.0), (132.0, 88.0), (59.0, 140.0), (121.0, 140.0)]   # on the outline offset by 7 mm
+LUG_R, LUG_T, SCREW = 4.0, 3.0, 2.9
+H = 31.0                              # standoff 25 + A1 plate 6
 
 def outline():
     return unary_union([Point(*HEAD).buffer(35, 128), Point(*MOTOR).buffer(20, 96)] +
@@ -40,12 +42,17 @@ def build():
     o = outline()
     inner, outer = o.buffer(GAP, 64), o.buffer(GAP + WALL, 64)
     wall = outer.difference(inner)
-    tabs = unary_union([Point(x, z).buffer(TAB_R, 64) for x, z in HOLES]).intersection(outer)
-    tabs = tabs.difference(unary_union([Point(x, z).buffer(SCREW / 2, 32) for x, z in HOLES]))
-    return extrude(wall, 0, H) + extrude(tabs, 0, TAB_T), o
+    # each lug is a stadium from the screw hole into the wall, so it is solidly joined to it
+    lugs = []
+    for x, z in LUGS:
+        near = o.exterior.interpolate(o.exterior.project(Point(x, z)))
+        lugs.append(unary_union([Point(x, z).buffer(LUG_R, 64), near.buffer(LUG_R, 64)]).convex_hull)
+    lugs = unary_union(lugs).difference(inner)
+    lugs = lugs.difference(unary_union([Point(x, z).buffer(SCREW / 2, 32) for x, z in LUGS]))
+    return extrude(wall, 0, H) + extrude(lugs, 0, LUG_T), o
 
 if __name__ == '__main__':
     m, o = build()
-    print('shield v1: genus', m.genus(), 'vol', round(m.volume()), 'bbox', np.round(m.bounding_box(), 2),
+    print('shield v2: genus', m.genus(), 'vol', round(m.volume()), 'bbox', np.round(m.bounding_box(), 2),
           'outline', np.round(o.bounds, 1))
-    mm = m.to_mesh(); trimesh.Trimesh(mm.vert_properties[:, :3], mm.tri_verts).export(os.path.join(sys.argv[1], 'lidar_shield_v1.stl'))
+    mm = m.to_mesh(); trimesh.Trimesh(mm.vert_properties[:, :3], mm.tri_verts).export(os.path.join(sys.argv[1], 'lidar_shield_v2.stl'))
