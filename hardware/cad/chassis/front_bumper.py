@@ -16,7 +16,16 @@ Frame = battery_holder.py's (X across, Y up with the plate underside at 0, front
 Run: python3 front_bumper.py <outdir>   (needs battery_holder.py next to it)
 v3 (Steve, 2026-12-08): raised "ROVER" (bumper_text.py), 1 mm proud, as a separate text STL in the same position
 for a second colour (dark grey bumper, red letters).
+v6 (Steve): smaller ROVER (8 mm) in a raised 48 x 17 licence-plate border.
 v5: ROVER was mirrored (read from the front, the viewer's right is -X); fixed in bumper_text.py.
+v7 (Steve): counterbores only head-deep (3.0 mm) so M3 socket heads sit flush; screws now M3x20.
+v8 (Steve, 2026-12-13): a 3 mm top deck closes the open gap (seen from above) between the shell and the base plate's
+front edge: it fills the shell's top edge back to the plate outline and tucks LID_TUCK mm under the plate edge (no
+gap from above, the plate hides the joint), stopping LID_CLEAR short of the holder's mouth and ears. It sits under
+the plate, so the bumper still slides straight off forwards. Prints on the bed with the top edge.
+v9 (Steve, 2026-12-14): finger slot in the top deck, centred between the ears and open to the deck's back edge
+(SLOT_W wide, from the shell's inner face back), so the balance-lead plug parked behind the bumper can be pulled up
+for charging without taking the bumper off.
 v4 (Steve): bottom edge 10 mm below the lower screw heads (-45.5) and a 3.5 mm raised red stripe along the whole
 bumper centred in that bottom 10 mm (part of the text STL).
 """
@@ -41,8 +50,15 @@ EAR_X = (H.X0 - H.EAR_W / 2, H.X1 + H.EAR_W / 2)
 EAR_Y = H.YB + H.EAR_H / 2
 EAR_Y_TOP = -H.EAR_H / 2      # v2: top ears (holder v7)
 BOSS_R = 4.5
-SCREW_D, HEAD_D, HEAD_SEAT = 3.4, 7.0, 5.0    # head seat: material left under the head (screw M3x10)
+SCREW_D, HEAD_D, HEAD_SEAT = 3.4, 7.0, 5.0    # v1-v6 head seat: material left under the head (screw M3x10/12)
+HEAD_H = 3.0                   # v7 (Steve): counterbore only as deep as an M3 socket cap head (ISO 4762, k = 3.0),
+                               # measured from the bumper face at each hole, so the heads sit flush. Screws M3x20.
 ZF = H.Z_FRONT                 # tunnel mouth plane
+LID_T = 3.0                    # v8: top deck thickness (Y_TOP - LID_T .. Y_TOP)
+LID_TUCK = 2.0                 # v8: deck reaches this far under the plate edge (corner openings are 9 mm in)
+LID_CLEAR = 0.4                # v8: gap to the holder's mouth/ears (Z 8)
+SLOT_W, SLOT_R = 22.0, 3.0     # v9: finger / balance-plug slot in the deck (centred, open at the back)
+OUTLINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'base_outline.json')
 
 def path_pts():
     zf = ZF - STANDOFF - WALL  # outer face in the middle
@@ -132,10 +148,26 @@ def build():
         boss = mf.Manifold.cylinder(40, BOSS_R, BOSS_R, 48).translate([x, EAR_Y_TOP, ZF - 40])
         boss = boss + mf.Manifold.cube([2 * BOSS_R, Y_TOP - EAR_Y_TOP, 40]).translate([x - BOSS_R, EAR_Y_TOP, ZF - 40])  # D: flat to the top edge (bed side), no supports
         body = body + (boss ^ ext(region, -100, 10))
+    # v8 (Steve): top deck from the shell back to (and LID_TUCK under) the plate's front edge
+    import json
+    plate = Polygon(json.load(open(OUTLINE))['outline'])
+    holder = shapely.box(EAR_X[0] - H.EAR_W / 2 - LID_CLEAR, ZF - LID_CLEAR, EAR_X[1] + H.EAR_W / 2 + LID_CLEAR, 200)
+    lid = region.buffer(-1.0).difference(plate.buffer(-LID_TUCK)).difference(holder)
+    lid = lid.intersection(shapely.box(0, -50, 180, P[:, 1].max()))
+    zin = ZF - STANDOFF                                   # shell inner face in the middle
+    slot = shapely.box(90 - SLOT_W / 2, zin, 90 + SLOT_W / 2, ZF + 5)
+    slot = slot.buffer(-SLOT_R).buffer(SLOT_R).union(shapely.box(90 - SLOT_W / 2, zin + SLOT_R, 90 + SLOT_W / 2, ZF + 5))
+    lid = lid.difference(slot)                            # v9: finger slot for the balance plug
+    lid = lid.buffer(-0.2).buffer(0.2)                   # drop slivers
+    for g in getattr(lid, 'geoms', [lid]):
+        if g.area > 1:
+            body = body + ext(g, Y_TOP - LID_T, Y_TOP)
     for x in EAR_X:
         for y in (EAR_Y, EAR_Y_TOP):
             hole = mf.Manifold.cylinder(60, SCREW_D / 2, SCREW_D / 2, 48).translate([x, y, ZF - 50])
-            head = mf.Manifold.cylinder(40, HEAD_D / 2, HEAD_D / 2, 48).translate([x, y, ZF - HEAD_SEAT - 40])
+            zface = np.interp(x, P[:, 0], P[:, 1])     # outer face (min Z) at this hole
+            # v7: counterbore floor HEAD_H behind the face (was ZF - HEAD_SEAT, 9.6 mm deep)
+            head = mf.Manifold.cylinder(40, HEAD_D / 2, HEAD_D / 2, 48).translate([x, y, zface + HEAD_H - 40])
             body = body - hole - head
     return body
 
@@ -150,10 +182,10 @@ if __name__ == '__main__':
     txt = txt + T.stripe_body(Y_BOT + 5.0)  # v4 (Steve): raised stripe all the way across the middle of the bottom 10 mm
     b = b - txt
     print('parts', len(b.decompose()), 'vol', round(b.volume()), 'bbox', np.round(b.bounding_box(), 1))
-    m2tm(b).export(os.path.join(out, 'front_bumper_v7_installed.stl'))
-    m2tm(txt).export(os.path.join(out, 'front_bumper_v7_text_installed.stl'))
+    m2tm(b).export(os.path.join(out, 'front_bumper_v9_installed.stl'))
+    m2tm(txt).export(os.path.join(out, 'front_bumper_v9_text_installed.stl'))
     def bed(m):                            # top edge (Y_TOP) down on the bed; same shift for body and text
         return m.rotate([-90, 0, 0]).translate([0, 0, -b.rotate([-90, 0, 0]).bounding_box()[2]])
-    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v7.stl'))
-    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v7_text.stl'))
-    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v7_one_colour.stl'))
+    m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v9.stl'))
+    m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v9_text.stl'))
+    m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v9_one_colour.stl'))

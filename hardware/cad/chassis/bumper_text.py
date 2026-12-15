@@ -6,7 +6,8 @@ from matplotlib.font_manager import FontProperties
 import front_bumper as B
 
 TEXT, FONT = 'ROVER', '/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf'
-CAP_H, MAX_W, Y_MID, RAISE = 12.0, 52.0, -19.0, 1.0
+CAP_H, MAX_W, Y_MID, RAISE = 8.0, 36.0, -19.0, 1.0      # v6 (Steve): smaller, inside a licence-plate frame
+PLATE_W, PLATE_H, PLATE_R, PLATE_LINE = 48.0, 17.0, 2.5, 1.5   # raised rectangle border round the text
 
 def glyphs():
     tp = TextPath((0, 0), TEXT, size=10, prop=FontProperties(fname=FONT))
@@ -23,7 +24,10 @@ def glyphs():
     g = shapely.affinity.translate(g, 90 - (minx + maxx) / 2, Y_MID - (miny + maxy) / 2)
     # v4.1 fix (Steve: text read mirrored): seen from in front of the robot (looking toward +Z, Y up) the viewer's
     # right is -X, so the glyphs are mirrored in X to read correctly
-    return shapely.affinity.scale(g, -1, 1, origin=(90, 0))
+    g = shapely.affinity.scale(g, -1, 1, origin=(90, 0))
+    # v6 (Steve): licence-plate border round the lettering (same colour/height as the letters)
+    o = shapely.box(90 - PLATE_W / 2 + PLATE_R, Y_MID - PLATE_H / 2 + PLATE_R, 90 + PLATE_W / 2 - PLATE_R, Y_MID + PLATE_H / 2 - PLATE_R).buffer(PLATE_R, quad_segs=12)
+    return shapely.union(g, o.difference(o.buffer(-PLATE_LINE, quad_segs=12)))
 
 def text_body():
     g = glyphs()
