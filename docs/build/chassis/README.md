@@ -55,4 +55,4 @@ These sub-assemblies are built on the bench before they go on the rods.
 | `23_camera_tilt_rear.jpg` | The same assembly from behind: ribbon cable to the Jetson, servo lead (goes to servo jack 33 on the ESP32 board). |
 | `24_camera_tilt_mounted_front.jpg` | The tilt assembly mounted on the camera opening in the front wall of the level 1 frame, above the bumper. Servo on the left, pivot bearing on the right. |
 | `25_camera_tilt_mounted_side.jpg` | The mounted tilt assembly from the side: the frame bracket sits on the wall and the servo lead goes into level 1. |
-| `26_bumper_v9_balance_plug_slot.jpg` | The updated bumper, `front_bumper_v9` (STL not in the repo yet; it will be added once the test print is approved). The new top deck closes the gap between bumper and frame, and its finger slot leaves the battery's balance plug reachable for charging without taking the bumper off. |
+| `26_bumper_v9_balance_plug_slot.jpg` | The updated bumper, `front_bumper_v9` (`hardware/cad/chassis/`). The new top deck closes the gap between bumper and frame, and its finger slot leaves the battery's balance plug reachable for charging without taking the bumper off. |
