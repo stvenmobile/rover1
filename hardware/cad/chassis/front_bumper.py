@@ -26,6 +26,9 @@ the plate, so the bumper still slides straight off forwards. Prints on the bed w
 v9 (Steve, 2026-12-14): finger slot in the top deck, centred between the ears and open to the deck's back edge
 (SLOT_W wide, from the shell's inner face back), so the balance-lead plug parked behind the bumper can be pulled up
 for charging without taking the bumper off.
+Slot cap v1 (Steve, 2026-12-15): front_bumper_cap_v1.stl, a plug that snaps into the finger slot (top flush with the
+deck) and hides the balance plug. Two 1 mm spring legs hook 0.5 mm under the deck's underside at the slot's sides;
+a small pry notch at its back edge. Print top face down, no supports.
 v4 (Steve): bottom edge 10 mm below the lower screw heads (-45.5) and a 3.5 mm raised red stripe along the whole
 bumper centred in that bottom 10 mm (part of the text STL).
 """
@@ -58,6 +61,8 @@ LID_T = 3.0                    # v8: top deck thickness (Y_TOP - LID_T .. Y_TOP)
 LID_TUCK = 2.0                 # v8: deck reaches this far under the plate edge (corner openings are 9 mm in)
 LID_CLEAR = 0.4                # v8: gap to the holder's mouth/ears (Z 8)
 SLOT_W, SLOT_R = 22.0, 3.0     # v9: finger / balance-plug slot in the deck (centred, open at the back)
+CAP_CLEAR = 0.2               # cap: gap to the slot walls
+CAP_LEG_T, CAP_LEG_W, CAP_LEG_L, CAP_HOOK = 1.0, 8.0, 9.0, 0.5   # spring legs: thickness, width, length below deck, hook
 OUTLINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'base_outline.json')
 
 def path_pts():
@@ -171,6 +176,36 @@ def build():
             body = body - hole - head
     return body
 
+def cap():
+    """v1 (Steve): snap-in cap for the finger slot, in installed position (top flush with the deck top)"""
+    zin = ZF - STANDOFF
+    x0, x1 = 90 - SLOT_W / 2 + CAP_CLEAR, 90 + SLOT_W / 2 - CAP_CLEAR
+    z0, z1 = zin + CAP_CLEAR, ZF - LID_CLEAR - CAP_CLEAR
+    r = SLOT_R - CAP_CLEAR
+    top = shapely.box(x0, z0, x1, z1 + 5).buffer(-r).buffer(r).union(shapely.box(x0, z0 + r, x1, z1 + 5))
+    top = top.intersection(shapely.box(0, -50, 180, z1))
+    def ext(poly, y0, y1):
+        loops = [[(x, -z) for x, z in list(poly.exterior.coords)[:-1]]]
+        return mf.CrossSection(loops, mf.FillRule.EvenOdd).extrude(y1 - y0).rotate([-90, 0, 0]).translate([0, y0, 0])
+    yb = Y_TOP - LID_T                      # deck underside
+    c = ext(top, yb, Y_TOP)
+    zc = (z0 + z1) / 2
+    for side in (-1, 1):
+        xo = x1 if side > 0 else x0         # leg outer face flush with the cap side
+        xi = xo - side * CAP_LEG_T
+        leg = mf.Manifold.cube([CAP_LEG_T, CAP_LEG_L + 0.01, CAP_LEG_W]).translate([min(xo, xi), yb - CAP_LEG_L, zc - CAP_LEG_W / 2])
+        # hook: catch face 0.2 under the deck underside, ramps back to the leg over 3 mm
+        hk = CAP_HOOK + CAP_CLEAR
+        yc = yb - 0.2
+        prof = [(0, yc), (side * hk, yc), (side * hk, yc - 0.6), (0, yc - 3.6)]
+        cs = mf.CrossSection([[(xo + dx, y) for dx, y in prof]], mf.FillRule.EvenOdd)
+        if side < 0: cs = mf.CrossSection([[(xo + dx, y) for dx, y in prof[::-1]]], mf.FillRule.EvenOdd)
+        hook = cs.extrude(CAP_LEG_W).translate([0, 0, zc - CAP_LEG_W / 2])
+        c = c + leg + hook
+    # pry notch in the back edge (top face)
+    c = c - mf.Manifold.cube([6.0, 1.2, 1.2]).translate([90 - 3.0, Y_TOP - 1.2, z1 - 1.2])
+    return c
+
 def m2tm(m):
     mm = m.to_mesh(); return trimesh.Trimesh(mm.vert_properties[:, :3], mm.tri_verts)
 
@@ -189,3 +224,9 @@ if __name__ == '__main__':
     m2tm(bed(b)).export(os.path.join(out, 'front_bumper_v9.stl'))
     m2tm(bed(txt)).export(os.path.join(out, 'front_bumper_v9_text.stl'))
     m2tm(bed(b + txt)).export(os.path.join(out, 'front_bumper_v9_one_colour.stl'))
+    c = cap()
+    print('cap parts', len(c.decompose()), 'vol', round(c.volume()), 'bbox', np.round(c.bounding_box(), 1),
+          'overlap with bumper', round((c ^ b).volume(), 3))
+    m2tm(c).export(os.path.join(out, 'front_bumper_cap_v1_installed.stl'))
+    cb = c.rotate([-90, 0, 0])                 # top face down on the bed
+    m2tm(cb.translate([0, 0, -cb.bounding_box()[2]])).export(os.path.join(out, 'front_bumper_cap_v1.stl'))
