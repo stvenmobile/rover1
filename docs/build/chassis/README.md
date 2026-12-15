@@ -40,3 +40,19 @@ Photos marked "upside down" show the rover resting on its spacer rods with the u
 - Battery plus -> fuse -> switch -> splits to the ESP32 board and the buck converter; the buck feeds the Jetson (19 V).
 
 More photos to come once the ESP32 board is wired.
+
+## Step 3: Jetson plate, lidar plate and camera tilt (2026-12-14)
+
+These sub-assemblies are built on the bench before they go on the rods.
+
+| Photo | Shows |
+| :--- | :--- |
+| `18_jetson_plate.jpg` | `deck_jetson_plate_v10` with the Jetson Orin Nano dev kit screwed down in the centre (M2.5 into heat-set inserts). The two Wi-Fi antenna connectors are mounted through the plate beside it; the antennas stick up through the slot in the lidar plate above. |
+| `19_lidar_plate_top.jpg` | `deck_lidar_plate_v6` from the top with the RPLidar A1 on its 25 mm standoffs (M2.5 into heat-set inserts in the plate). Shield not fitted yet. |
+| `20_lidar_plate_underside_usb_board.jpg` | Underside of the lidar plate: the lidar's USB controller board is screwed under the plate, and the lidar cable comes down to it through the centre slot. |
+| `21_lidar_shield_fitted.jpg` | `lidar_shield_v3` fitted round the lidar's standoffs and base, held by four M2.5x6 screws into inserts in the plate. It comes off without touching the lidar. |
+| `22_camera_tilt_front.jpg` | Camera tilt assembly (`hardware/cad/tilt/`, v6) from the front: the wide-angle IMX219 camera board in `tilt_cradle_v6`, the DS-929MG servo on the left side of `tilt_frame_v6`, the 608ZZ pivot bearing in the right cheek, ribbon cable out the back. |
+| `23_camera_tilt_rear.jpg` | The same assembly from behind: ribbon cable to the Jetson, servo lead (goes to servo jack 33 on the ESP32 board). |
+| `24_camera_tilt_mounted_front.jpg` | The tilt assembly mounted on the camera opening in the front wall of the level 1 frame, above the bumper. Servo on the left, pivot bearing on the right. |
+| `25_camera_tilt_mounted_side.jpg` | The mounted tilt assembly from the side: the frame bracket sits on the wall and the servo lead goes into level 1. |
+| `26_bumper_v9_balance_plug_slot.jpg` | The updated bumper, `front_bumper_v9` (`hardware/cad/chassis/`). The new top deck closes the gap between bumper and frame, and its finger slot leaves the battery's balance plug reachable for charging without taking the bumper off. |
