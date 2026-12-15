@@ -57,3 +57,11 @@ These sub-assemblies are built on the bench before they go on the rods.
 | `25_camera_tilt_mounted_side.jpg` | The mounted tilt assembly from the side: the frame bracket sits on the wall and the servo lead goes into level 1. |
 | `26_bumper_v9_balance_plug_slot.jpg` | The updated bumper, `front_bumper_v9` (`hardware/cad/chassis/`). The new top deck closes the gap between bumper and frame, and its finger slot leaves the battery's balance plug reachable for charging without taking the bumper off. |
 | `27_camera_tilt_cover_fitted.jpg` | The updated camera tilt cover (`hardware/cad/tilt/tilt_cover_v8.stl`) fitted over the tilt assembly on the front of the level 1 frame, screwed on at the corners, with the camera looking out through its window. |
+
+## Step 4: IMU (2026-12-15)
+
+| Photo | Shows |
+| :--- | :--- |
+| `28_imu_standoff.jpg` | Top of the base plate behind the front wall of level 1. A brass M3 standoff is screwed onto the end of one of the front battery-holder mounting screws where it comes through the plate, so the IMU needs no extra hole. |
+| `29_imu_mounted.jpg` | The GY-BNO08X (BNO085) IMU board held on that standoff with a single M3 screw, which is enough to keep it steady. **Mount it with the board's X axis facing forward** (toward the bumper). Its header wires go to the ESP32 board. |
+
