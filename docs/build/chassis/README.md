@@ -54,5 +54,5 @@ These sub-assemblies are built on the bench before they go on the rods.
 | `22_camera_tilt_front.jpg` | Camera tilt assembly (`hardware/cad/tilt/`, v6) from the front: the wide-angle IMX219 camera board in `tilt_cradle_v6`, the DS-929MG servo on the left side of `tilt_frame_v6`, the 608ZZ pivot bearing in the right cheek, ribbon cable out the back. |
 | `23_camera_tilt_rear.jpg` | The same assembly from behind: ribbon cable to the Jetson, servo lead (goes to servo jack 33 on the ESP32 board). |
 | `24_camera_tilt_mounted_front.jpg` | The tilt assembly mounted on the camera opening in the front wall of the level 1 frame, above the bumper. Servo on the left, pivot bearing on the right. |
-| `25_camera_tilt_mounted_side.jpg` | The mounted tilt assembly from the side: the frame bracket sits on the wall, the servo lead goes into level 1, and the camera clears the bumper when tilted. |
+| `25_camera_tilt_mounted_side.jpg` | The mounted tilt assembly from the side: the frame bracket sits on the wall and the servo lead goes into level 1. |
 | `26_bumper_v9_balance_plug_slot.jpg` | The updated bumper, `front_bumper_v9` (STL not in the repo yet; it will be added once the test print is approved). The new top deck closes the gap between bumper and frame, and its finger slot leaves the battery's balance plug reachable for charging without taking the bumper off. |
