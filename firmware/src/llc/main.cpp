@@ -27,6 +27,7 @@
     B OFF | B ON          low-battery motor cutoff off / on (on at every boot)
     B CAL <volts>         calibrate: the pack measures <volts> on a meter right now. Saved in flash.
                           B CAL 0 goes back to the nominal divider ratio.
+    Q <ms>                IMU line period, 0 = off, else 10..1000 ms (default 20 = 50 Hz). Q alone: IMU status (A line).
 
   Replies (ESP32 -> Jetson):
     T,<ms>,<left count>,<right count>,<left c/s>,<right c/s>,<left %>,<right %>,<mode>*HH
@@ -38,6 +39,12 @@
         sensor. Levels must hold BATT_DEBOUNCE_MS before L or C is reported; C stays until the pack is
         back above BATT_CLEAR_V. Entering L or C also sends one E line.
     A,batt=<V>,cell=<V>,state=<c>,cutoff=<on|off>,pin_mv=<mV>,scale=<ratio>     reply to B
+    Q,<ms>,<qw>,<qx>,<qy>,<qz>,<gx>,<gy>,<gz>,<ax>,<ay>,<az>,<acc>*HH      IMU, every Q period while telemetry is on
+        Only sent when the IMU is working and has a new sample. In the IMU chip's axes (X forward as mounted):
+        q = game rotation vector (gravity-referenced roll/pitch, yaw relative to power-up, no magnetometer),
+        g = calibrated gyro, rad/s; a = accelerometer including gravity, m/s^2 (about +9.8 on Z when level);
+        acc = the gyro's calibration accuracy 0..3; ms = ESP32 uptime when the orientation sample arrived.
+    A,imu=<none|ok|lost>,addr=<0x4A|0x4B|->,q_ms=<period>,samples=<n>,resets=<n>     reply to Q
     I,rover1 llc,<version>,<build>,...    A,<what was set>    E,<error>
     A,tilt=<target deg>,at=<current deg>,us=<pulse>     reply to C and U
 
@@ -56,8 +63,15 @@
   Battery: GPIO 32 (JP12) through a 100k/22k divider (rover_hw.h). One ADC sample per control tick, filtered
   with a ~0.5 s time constant.
 
-  Version 0.3.2 - created 2026-11-25, last modified 2026-12-04
+  IMU: BNO085 (GY-BNO08X) on I2C, see rover_hw.h. A FreeRTOS task on core 0 polls it (the main loop runs on
+  core 1), so I2C never delays the control loop. No IMU = no Q lines; everything else works as before. The
+  task looks for it every 5 s, so it can be plugged in later, and re-initialises it if samples stop for 1 s
+  (E line "imu lost", then "A,imu=ok" when it is back).
+
+  Version 0.4.0 - created 2026-11-25, last modified 2026-12-16
   History:
+    0.4.0  2026-12-16  BNO085 IMU: Q line (game rotation vector, gyro, accel), Q command, imu= in the I line
+                       (rover_hw 1.4.0). T and B lines unchanged. Needs the Adafruit BNO08x library (platformio.ini).
     0.3.2  2026-12-04  C limits -30..+40 (rover_hw 1.3.2)
     0.3.1  2026-12-03  Tilt center 1500 us (boot = level), C limits -40..+40, U 1000..2000
     0.3.0  2026-12-02  Battery voltage: B line once a second, B command, low/critical E lines, motors stop
@@ -73,10 +87,12 @@
 #include "driver/pulse_cnt.h"
 #include "esp_log.h"
 #include <Preferences.h>
+#include <Wire.h>
+#include <Adafruit_BNO08x.h>
 #include <rover_hw.h>
 
 #define FW_NAME    "rover1 llc"
-#define FW_VERSION "0.3.2"
+#define FW_VERSION "0.4.0"
 
 using namespace rover;
 
@@ -87,6 +103,7 @@ const float    ACCEL_CPS2 = 20000.0f;     // target slew limit, counts/s per sec
 const float    MAX_TARGET = 7000.0f;      // counts/s
 uint32_t watchdog_ms  = 300;
 uint32_t telemetry_ms = 20;
+uint32_t imu_ms       = 20;
 
 float kp = 0.008f, ki = 0.05f, kf = 1.0f / 68.0f, ks = 2.4f;
 
@@ -220,6 +237,125 @@ struct Battery {
 };
 Battery batt;
 
+// ---- IMU (BNO085) -----------------------------------------------------------------------------
+// The task below owns the I2C bus and the sh2 driver; the main loop only copies the latest sample under
+// the spinlock. Serial output stays in the main loop (flags tell it what happened).
+struct ImuSample {
+  uint32_t ms = 0, seq = 0;
+  float qw = 1, qx = 0, qy = 0, qz = 0;   // game rotation vector
+  float gx = 0, gy = 0, gz = 0;           // rad/s
+  float ax = 0, ay = 0, az = 0;           // m/s^2
+  uint8_t gyro_acc = 0;                   // 0..3
+};
+
+struct Imu {
+  Adafruit_BNO08x bno{IMU_RST_PIN};
+  portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+  ImuSample shared;                       // guarded by lock
+  ImuSample work;                         // the task's own copy, filled by the sh2 callback
+  volatile char state = 'N';              // N none found, K ok, L lost (looking again)
+  volatile uint8_t addr = 0;
+  volatile uint32_t resets = 0;           // BNO resets seen (reports re-enabled each time)
+  volatile bool announce = false;         // state changed: main loop reports it
+  bool sh2_open = false;
+  uint32_t last_event_ms = 0;
+
+  static bool probe(uint8_t a) {
+    Wire.beginTransmission(a);
+    return Wire.endTransmission() == 0;
+  }
+
+  bool enableReports() {
+    return bno.enableReport(SH2_GAME_ROTATION_VECTOR, IMU_REPORT_US) &&
+           bno.enableReport(SH2_GYROSCOPE_CALIBRATED, IMU_REPORT_US) &&
+           bno.enableReport(SH2_ACCELEROMETER, IMU_REPORT_US);
+  }
+
+  // sh2 calls this for every sensor report (several can arrive in one I2C packet)
+  static void onEvent(void *cookie, sh2_SensorEvent_t *ev) {
+    Imu *self = static_cast<Imu *>(cookie);
+    sh2_SensorValue_t v;
+    if (sh2_decodeSensorEvent(&v, ev) != SH2_OK) return;
+    ImuSample &w = self->work;
+    self->last_event_ms = millis();
+    switch (v.sensorId) {
+      case SH2_GAME_ROTATION_VECTOR: {
+        w.qw = v.un.gameRotationVector.real; w.qx = v.un.gameRotationVector.i;
+        w.qy = v.un.gameRotationVector.j;    w.qz = v.un.gameRotationVector.k;
+        w.ms = millis(); w.seq++;
+        portENTER_CRITICAL(&self->lock);   // publish on each orientation sample (gyro/accel: latest)
+        self->shared = w;
+        portEXIT_CRITICAL(&self->lock);
+        break;
+      }
+      case SH2_GYROSCOPE_CALIBRATED:
+        w.gx = v.un.gyroscope.x; w.gy = v.un.gyroscope.y; w.gz = v.un.gyroscope.z;
+        w.gyro_acc = v.status & 0x03;
+        break;
+      case SH2_ACCELEROMETER:
+        w.ax = v.un.accelerometer.x; w.ay = v.un.accelerometer.y; w.az = v.un.accelerometer.z;
+        break;
+    }
+  }
+
+  bool start() {
+    uint8_t a = probe(IMU_ADDR_A) ? IMU_ADDR_A : probe(IMU_ADDR_B) ? IMU_ADDR_B : 0;
+    if (!a) return false;
+    if (sh2_open) { sh2_close(); sh2_open = false; }   // the sh2 driver allows one open instance
+    bool ok = bno.begin_I2C(a, &Wire);
+    sh2_open = true;                                   // past the probe, begin_I2C always opens sh2
+    if (!ok) return false;
+    sh2_setSensorCallback(onEvent, this);              // our handler: keeps every report, not just the last
+    bno.wasReset();                                    // clear the flag from the start-up reset
+    if (!enableReports()) return false;
+    addr = a;
+    last_event_ms = millis();
+    return true;
+  }
+
+  void setState(char s) { if (s != state) { state = s; announce = true; } }
+
+  static void task(void *arg) {
+    Imu *self = static_cast<Imu *>(arg);
+    Wire.begin(I2C_SDA, I2C_SCL, I2C_HZ);
+    uint32_t next_try = 0;
+    for (;;) {
+      if (self->state != 'K') {
+        if ((int32_t)(millis() - next_try) >= 0) {
+          next_try = millis() + 5000;
+          if (self->start()) self->setState('K');
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+        continue;
+      }
+      sh2_service();
+      if (self->bno.wasReset()) {                      // the BNO restarted: its reports are off again
+        self->resets = self->resets + 1;
+        self->enableReports();
+        self->last_event_ms = millis();
+      }
+      if (millis() - self->last_event_ms > 1000) {     // nothing for 1 s: unplugged or hung
+        self->setState('L');
+        next_try = millis() + 1000;
+      }
+      vTaskDelay(1);                                   // 1 ms; reports come every 10 ms
+    }
+  }
+
+  void begin() {
+    if (IMU_RST_PIN >= 0) { pinMode(IMU_RST_PIN, OUTPUT); digitalWrite(IMU_RST_PIN, HIGH); }
+    xTaskCreatePinnedToCore(task, "imu", 4096, this, 1, nullptr, 0);   // core 0; loop() runs on core 1
+  }
+
+  ImuSample latest() {
+    portENTER_CRITICAL(&lock);
+    ImuSample s = shared;
+    portEXIT_CRITICAL(&lock);
+    return s;
+  }
+};
+Imu imu;
+
 // ---- one wheel --------------------------------------------------------------------------------
 struct Wheel {
   int fi, bi;
@@ -293,10 +429,10 @@ void sendLine(const char *body) {
 void sendInfo() {
   char b[300];
   snprintf(b, sizeof b, "I,%s,%s,%s %s,cpr=%.0f,wd=%lu,tel=%lu,kp=%.4f,ki=%.4f,kf=%.5f,ks=%.2f,tilt=%.1f,"
-           "tilt_lim=%.0f..%.0f,tilt_us=%.0f,batt=%.2f,batt_state=%c",
+           "tilt_lim=%.0f..%.0f,tilt_us=%.0f,batt=%.2f,batt_state=%c,imu=%s",
            FW_NAME, FW_VERSION, __DATE__, __TIME__, COUNTS_PER_REV, (unsigned long)watchdog_ms,
            (unsigned long)telemetry_ms, kp, ki, kf, ks, tilt.at, TILT_MIN_DEG, TILT_MAX_DEG, tilt.pulseUs(),
-           batt.volts, batt.state);
+           batt.volts, batt.state, imu.state == 'K' ? (imu.addr == IMU_ADDR_A ? "0x4A" : "0x4B") : "none");
   sendLine(b);
 }
 
@@ -324,6 +460,22 @@ void sendBatteryReport() {
   char b[120];
   snprintf(b, sizeof b, "A,batt=%.2f,cell=%.2f,state=%c,cutoff=%s,pin_mv=%.0f,scale=%.4f", batt.volts,
            batt.volts / BATT_CELLS, batt.state, batt.cutoff ? "on" : "off", batt.pinMv(), batt.scale);
+  sendLine(b);
+}
+
+void sendImu(const ImuSample &q) {
+  char b[160];
+  snprintf(b, sizeof b, "Q,%lu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%u", (unsigned long)q.ms,
+           q.qw, q.qx, q.qy, q.qz, q.gx, q.gy, q.gz, q.ax, q.ay, q.az, (unsigned)q.gyro_acc);
+  sendLine(b);
+}
+
+void sendImuStatus() {
+  char b[100];
+  const char *st = imu.state == 'K' ? "ok" : imu.state == 'L' ? "lost" : "none";
+  const char *ad = imu.addr == IMU_ADDR_A ? "0x4A" : imu.addr == IMU_ADDR_B ? "0x4B" : "-";
+  snprintf(b, sizeof b, "A,imu=%s,addr=%s,q_ms=%lu,samples=%lu,resets=%lu", st, ad, (unsigned long)imu_ms,
+           (unsigned long)imu.latest().seq, (unsigned long)imu.resets);
   sendLine(b);
 }
 
@@ -455,6 +607,14 @@ void handleLine(char *s) {
       sendError("B, B ON, B OFF or B CAL <volts>");
       return;
     }
+    case 'Q': {
+      if (n == 1) { sendImuStatus(); break; }
+      if (n != 2) { sendError("Q needs ms"); return; }
+      unsigned long t = strtoul(f[1], nullptr, 10);
+      imu_ms = (t == 0) ? 0 : constrain(t, 10UL, 1000UL);
+      sendImuStatus();
+      break;
+    }
     default:
       sendError("unknown command");
   }
@@ -487,6 +647,7 @@ void setup() {
   setupPwm();
   tilt.begin();                                     // after the motors: its own channel and timer
   batt.begin();
+  imu.begin();                                      // its own task on core 0; fine if no IMU is fitted
   for (int p : {L_ENC_A, L_ENC_B, R_ENC_A, R_ENC_B}) pinMode(p, INPUT);
   esp_log_level_set("gpio", ESP_LOG_NONE);          // PCNT tries pull-ups on input-only pins: harmless
   left.unit = makeEncoder(L_ENC_A, L_ENC_B);
@@ -521,6 +682,18 @@ void loop() {
     last_tel_ms += telemetry_ms;
     if (millis() - last_tel_ms > telemetry_ms) last_tel_ms = millis();
     sendTelemetry();
+  }
+
+  static uint32_t last_imu_ms = 0, last_imu_seq = 0;
+  if (telemetry_ms && imu_ms && imu.state == 'K' && millis() - last_imu_ms >= imu_ms) {
+    last_imu_ms = millis();
+    ImuSample q = imu.latest();
+    if (q.seq != last_imu_seq) { last_imu_seq = q.seq; sendImu(q); }
+  }
+  if (imu.announce) {
+    imu.announce = false;
+    if (imu.state == 'L') sendError("imu lost, looking for it again");
+    else sendImuStatus();
   }
 
   static uint32_t last_batt_ms = 0;

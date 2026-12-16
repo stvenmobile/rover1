@@ -23,8 +23,14 @@
                                    +--[100 nF]--+
   12.6 V (full 3S) -> 2.27 V at the pin. VIN is after the power switch K1, so it reads 0 on USB power.
 
-  Version 1.3.2 - created 2026-11-24, last modified 2026-12-04
+  IMU: GY-BNO08X (BNO085) breakout on the I2C bus, IIC jack JP3-JP6 (pin 1 SCL GPIO 22, pin 2 SDA GPIO 21,
+  pin 4 GND). VCC from +3V3 (JP7 pin 2), NOT the jack's +5 V: the purple GY board has no regulator.
+  Optional RST -> GPIO 16 (JP8 pin 1). ADO/CS/INT/PS0/PS1 open (I2C mode, address 0x4A or 0x4B).
+  Mounted on a brass M3 standoff on the front battery-holder screw, chip X axis pointing forward.
+
+  Version 1.4.0 - created 2026-11-24, last modified 2026-12-16
   History:
+    1.4.0  2026-12-16  BNO085 IMU on I2C (IMU_* constants). TCA9548A multiplexer plan dropped.
     1.3.2  2026-12-04  Tilt limits -30..+40 deg (tested on the assembled rover). BATT_SENSE_FITTED true (divider wired).
     1.3.1  2026-12-03  v6 tilt cradle: level back at 1500 us (servo centred at boot = level), limits -40..+40 deg
                        (1100..1900 us; the v6 cradle touches the frame above ~+45 and the cover below ~-45),
@@ -41,6 +47,8 @@
 */
 #pragma once
 
+#include <stdint.h>
+
 namespace rover {
 
 // motors (FI = forward input, BI = backward input)
@@ -51,9 +59,12 @@ constexpr int R_FI = 17, R_BI = 12;      // port E2. GPIO 12 is a boot strapping
 constexpr int L_ENC_A = 34, L_ENC_B = 39;
 constexpr int R_ENC_A = 35, R_ENC_B = 36;
 
-// I2C (TCA9548A multiplexer: CH0 BNO085 IMU, CH1-5 VL53L1X distance sensors)
+// I2C: BNO085 IMU (GY-BNO08X), see the header comment
 constexpr int I2C_SDA = 21, I2C_SCL = 22;
-constexpr int MUX_ADDR = 0x70;
+constexpr uint32_t I2C_HZ = 400000;
+constexpr uint8_t IMU_ADDR_A = 0x4A, IMU_ADDR_B = 0x4B;   // ADO low / high; both are tried
+constexpr int IMU_RST_PIN = 16;             // JP8 pin 1; harmless if not wired (the board pulls RST up). -1 = unused
+constexpr uint32_t IMU_REPORT_US = 10000;   // 100 Hz game rotation vector, gyro and accelerometer reports
 
 // directions (motor_test 1.0.10): forward = caster at the back; forward counts are positive
 constexpr bool LEFT_MOTOR_INVERT  = true;   // FI high turns the left wheel backwards

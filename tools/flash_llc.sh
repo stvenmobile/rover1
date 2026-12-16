@@ -9,6 +9,11 @@
 #
 # Only the app partition (0x10000) is written. The bootloader and partition table already on the board
 # stay as they are; that's fine as long as platformio.ini keeps the same platform and partitions.
+#
+# NEW or replaced board: flash the whole image once instead (bootloader + partition table + app, at 0x0):
+#   scp E:\Projects\rover1\firmware\.pio\build\llc\firmware.factory.bin steve@192.168.1.131:~
+#   bash ~/flash_llc.sh ~/firmware.factory.bin
+# A file name ending in factory.bin is written at 0x0; anything else at 0x10000.
 # Needs esptool once: sudo apt install esptool
 set -euo pipefail
 
@@ -35,8 +40,10 @@ if ! find_esptool; then
   exit 1
 fi
 
-echo "Flashing $BIN ($(stat -c %s "$BIN") bytes, built $(date -r "$BIN" '+%Y-%m-%d %H:%M')) to $PORT"
-"${ESPTOOL[@]}" --chip esp32 --port "$PORT" --baud 460800 write_flash 0x10000 "$BIN"
+ADDR=0x10000
+case "$BIN" in *factory.bin) ADDR=0x0 ;; esac
+echo "Flashing $BIN ($(stat -c %s "$BIN") bytes, built $(date -r "$BIN" '+%Y-%m-%d %H:%M')) to $PORT at $ADDR"
+"${ESPTOOL[@]}" --chip esp32 --port "$PORT" --baud 460800 write_flash "$ADDR" "$BIN"
 
 echo
 echo "Checking the new firmware..."
@@ -45,7 +52,8 @@ import sys, time, serial
 s = serial.Serial(sys.argv[1], 115200, timeout=0.2)
 time.sleep(2.5)                    # opening the port may reset the board; let it boot
 s.reset_input_buffer()
-for cmd in (b"T 0\n", b"I\n", b"B\n", b"C\n"):
+time.sleep(1.0)                    # llc 0.4.0: give the IMU time to start
+for cmd in (b"T 0\n", b"I\n", b"B\n", b"C\n", b"Q\n"):
     s.write(cmd); time.sleep(0.3)
 seen = set()
 end = time.time() + 2

@@ -50,6 +50,15 @@
        scan window once it's built and update this. -->
   <xacro:property name="laser_x" value="-0.035"/>           <!-- lidar centre 35 mm behind the axle (measured, layout unchanged) -->
   <xacro:property name="laser_z" value="0.235"/>            <!-- above base_footprint (the floor) -->
+  <!-- IMU (GY-BNO08X / BNO085) on a brass M3 standoff on the front battery-holder screw, chip X forward.
+       GUESS from the CAD: ~40 mm ahead of the axle, centred, ~60 mm above the axle (base plate top + standoff).
+       The position barely matters for a 2D robot; the rotation does. rpy 0 0 0 = chip Z up and X forward.
+       If the board sits upside down (components facing the plate) use rpy="${pi} 0 0".
+       Check: rover level and still, `ros2 topic echo /imu` -> linear_acceleration.z about +9.8;
+       turn left on the spot -> angular_velocity.z positive. -->
+  <xacro:property name="imu_x" value="0.040"/>              <!-- GUESS -->
+  <xacro:property name="imu_y" value="0.0"/>                <!-- GUESS -->
+  <xacro:property name="imu_z" value="0.060"/>              <!-- GUESS, above base_link (axle height) -->
 
   <material name="body_grey"><color rgba="0.6 0.6 0.65 1.0"/></material>
   <material name="tyre_black"><color rgba="0.1 0.1 0.1 1.0"/></material>
@@ -170,6 +179,9 @@
         <param name="startup_timeout_s">5.0</param>    <!-- opening the port may reset the ESP32 -->
         <param name="telemetry_timeout_s">0.5</param>
         <param name="deadband_cps">30</param>          <!-- smaller wheel targets are sent as 0 (coast) -->
+        <param name="imu_topic">imu</param>            <!-- sensor_msgs/Imu from the BNO085 (llc 0.4.0+) -->
+        <param name="imu_frame">imu_link</param>
+        <param name="imu_period_ms">20</param>         <!-- 50 Hz; 0 = ask the ESP32 for no IMU lines -->
       </xacro:unless>
     </hardware>
     <joint name="left_wheel_joint">
@@ -191,6 +203,13 @@
     <parent link="base_footprint"/>
     <child link="laser"/>
     <origin xyz="${laser_x} 0 ${laser_z}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="${imu_x} ${imu_y} ${imu_z}" rpy="0 0 0"/>
   </joint>
 
 </robot>
