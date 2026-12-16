@@ -25,6 +25,14 @@ v6.3 (2026-12-03): set-screw hole removed; Steve glues the sleeve inside the cra
 so the sleeve has ~5.8 mm of glued engagement in the socket.
 v6.4 (2026-12-04): set-screw hole back (Steve prefers it to glue): M3x12 self-tapping screw up from the bottom
 ledge at x 13.4 into the sleeve, tip 0.5 mm into the sleeve wall (a longer screw would block the driver bore).
+v7 (2026-12-15, Steve): cover for the chassis frame_level1 camera wall (flat front face, no standoff columns):
+no mask notches, so all four walls run straight back to the wall face (the mask argument is now only used for the
+overlap check); the bottom wall is only cut where the frame base sits; screw holes are counterbored for M3 socket-cap
+screws (ISO 4762, 5.5 x 3 head) instead of countersunk: left M3x10, right M3x25 (long standoff to the low boss).
+Only the cover changed (tilt_cover_v7.stl); frame, cradle and sleeve stay v6.
+v8 (2026-12-15, Steve): stronger cover - sides, top and front 3 mm (was 2), grown outward so every inside clearance
+is unchanged; bottom wall stays 2 mm (it rests on the frame base and must not go below it). Counterbores 4.2 deep so
+the screw seats are where v7 had them (still M3x10 left, M3x25 right). Window recomputed for the thicker front.
 Run: python3 tilt_mount.py <outdir> [mask.stl]
 """
 import sys, os, numpy as np, trimesh
@@ -140,7 +148,8 @@ SLOT = (-10.5, 10.5, -16.0, -8.8)                        # ribbon slot in the ba
 CABLE_SLOT = (-50.0, -40.0, 10.5, 15.5)                  # servo cable + 3-pin plug through the mask (frame coords)
 
 # ---------------- cover (v4) ----------------
-COVER_T = 2.0
+COVER_T = 2.0                    # bottom wall (rests on the frame base) and the reference for the inside
+COVER_T_OUT = 3.0                # v8 (Steve): sides, top and front 3 mm, grown outward so the inside is unchanged
 TILT_LIMIT_DEG = (-25, 25)       # rover_hw.h TILT_MIN/MAX_DEG
 COVER_GAP = 0.8
 COVER_X = (-50.7 - COVER_GAP - COVER_T, CHEEK_R[1] + 0.6 + COVER_T)   # servo end .. pivot cheek (flush screw)
@@ -149,6 +158,8 @@ COVER_Z = 34.5  # v6 (was 32)                                                   
 COVER_SCREWS = [((CHEEK_L[0] + CHEEK_L[1]) / 2, 11.5, AX_Z + SV_WID / 2 + 4.0),   # left cheek front edge (z 29)
                 ((CHEEK_R[0] + CHEEK_R[1]) / 2, -15.0, 14.0)]   # v6: on a boss below the bearing   # v5: on the ear, clear of the bearing hole                  # right cheek front edge (z 26)
 WIN = None   # set below from the field of view
+CB_D, CB_DEPTH = 6.2, 4.2            # v7: counterbore for M3 socket-cap heads (5.5 x 3.0); v8 4.2 deep = same floor as v7
+CB_BOSS_R, CB_BOSS_Z = 4.5, 31.0     # v7: boss round it, from z 31 (1.2 mm clear of the cradle at +-30 deg)
 
 def frame():
     base = box(CHEEK_L[0], CHEEK_R[1], BASE_Y[0], BASE_Y[1], 0, BASE_T)
@@ -195,25 +206,27 @@ def load_mask(path):
     MASK = mf.Manifold.batch_boolean([m.translate(d) for d in ([0.5, 0, 0], [-0.5, 0, 0], [0, 0.5, 0], [0, -0.5, 0], [0, 0, 0.3])], mf.OpType.Add)
 
 def cover():
-    x0, x1 = COVER_X; y0, y1 = COVER_Y; z1 = COVER_Z + COVER_T
+    x0, x1 = COVER_X; y0, y1 = COVER_Y; z1 = COVER_Z + COVER_T_OUT
+    d = COVER_T_OUT - COVER_T
+    ox0, ox1, oy1 = x0 - d, x1 + d, y1 + d                                   # v8: outer skin grown outward (bottom stays)
     r = 3.0
-    outer = mf.Manifold.batch_hull([cyl_z(0, z1 - r, x, y, r) for x in (x0 + r, x1 - r) for y in (y0 + r, y1 - r)] +
-                                   [mf.Manifold.sphere(r, SEG).translate([x, y, z1 - r]) for x in (x0 + r, x1 - r) for y in (y0 + r, y1 - r)])
+    outer = mf.Manifold.batch_hull([cyl_z(0, z1 - r, x, y, r) for x in (ox0 + r, ox1 - r) for y in (y0 + r, oy1 - r)] +
+                                   [mf.Manifold.sphere(r, SEG).translate([x, y, z1 - r]) for x in (ox0 + r, ox1 - r) for y in (y0 + r, oy1 - r)])
     inner = box(x0 + COVER_T, x1 - COVER_T, y0 + COVER_T, y1 - COVER_T, -1, COVER_Z)
     c = outer - inner
-    c -= box(x0 - 1, x1 + 1, y0 - 1, y0 + COVER_T + 0.01, -1, BASE_T + 0.3)    # bottom wall rests on the base plate edge
+    c -= box(CHEEK_L[0] - 0.4, CHEEK_R[1] + 0.4, y0 - 1, y0 + COVER_T + 0.01, -1, BASE_T + 0.3)   # v7: bottom wall cut only over the frame base
     # bottom wall: open where the cheek and its gusset come down to the base
     c -= box(CHEEK_L[0] - 0.4, CHEEK_L[1] + 5.4, y0 - 1, y0 + COVER_T + 0.5, -1, COVER_Z - 0.01)
     # camera window (rounded rectangle) sized from the field of view
     wx0, wx1, wy0, wy1 = WIN
     rr = 3.0
     c -= mf.Manifold.batch_hull([cyl_z(COVER_Z - 1, z1 + 1, x, y, rr) for x in (wx0 + rr, wx1 - rr) for y in (wy0 + rr, wy1 - rr)])
-    if MASK is not None:                                                       # v6: clear the mask's standoff column
-        c -= MASK
+    # v7: no mask notches - the chassis camera wall is flat, so the walls go right back to it (flush)
     for (cx, cy, ztop) in COVER_SCREWS:
         c += cyl_z(ztop + 0.3, COVER_Z + 0.01, cx, cy, 2.7)                       # standoff down to the cheek
+        c += cyl_z(CB_BOSS_Z, COVER_Z + 0.01, cx, cy, CB_BOSS_R)                  # v7: fat boss round the counterbore
         c -= cyl_z(ztop, z1 + 1, cx, cy, 1.7)                                     # M3 clearance
-        c -= mf.Manifold.cylinder(1.8, 1.7, 3.5, SEG).translate([cx, cy, z1 - 1.8 + 0.01])   # countersink
+        c -= cyl_z(z1 - CB_DEPTH, z1 + 1, cx, cy, CB_D / 2)                       # v7: counterbore for an M3 socket-cap head
     return c
 
 def fov_window(margin=1.0, angles=(-30, 30), lens_z=(3.0, 5.6)):
@@ -229,7 +242,7 @@ def fov_window(margin=1.0, angles=(-30, 30), lens_z=(3.0, 5.6)):
                     for ap in ((-1.2, -1.2), (1.2, 1.2), (-1.2, 1.2), (1.2, -1.2)):   # lens aperture ~2.4 mm
                         d = R @ _np.array([u * _np.tan(H), w * _np.tan(V), 1.0])
                         oo = o + R @ _np.array([ap[0], ap[1], 0])
-                        for zp in (COVER_Z, COVER_Z + COVER_T):
+                        for zp in (COVER_Z, COVER_Z + COVER_T_OUT):
                             k = (zp - oo[2]) / d[2]; pts.append(oo[:2] + k * d[:2])
     pts = _np.array(pts)
     return (pts[:, 0].min() - margin, pts[:, 0].max() + margin, pts[:, 1].min() - margin, pts[:, 1].max() + margin)
@@ -251,7 +264,7 @@ def servo(ref=True):
     tower = cyl_x(TAB_X, ARM_L[0] - 1.4, 0, AX_Z, 3.0)
     horn = mf.Manifold.batch_hull([cyl_x(ARM_L[0] - 1.4, ARM_L[0], 0, AX_Z, 3.5),
                                    cyl_x(ARM_L[0] - 1.4, ARM_L[0], -14, AX_Z, 2.0)])
-    return body + tabs + tower + horn
+    return [body + tabs + tower, horn]   # same shape as the reference branch: body first, horn second
 
 def sleeve():
     # local: x along the axis, flange flush with the cheek's outer face; prints standing on the flange
@@ -291,7 +304,7 @@ if __name__ == '__main__':
     if len(sys.argv) > 2: load_mask(sys.argv[2])
     cv = cover()
     if MASK is not None: print('cover-mask overlap', round((cv ^ MASK).volume(), 3), 'frame-mask overlap', round((fr ^ MASK).volume(), 3))
-    to_tri(cv.translate([0, 0, -(COVER_Z + COVER_T)]).rotate([180, 0, 0])).export(os.path.join(out, 'tilt_cover_v6.stl'))
+    to_tri(cv.translate([0, 0, -(COVER_Z + COVER_T_OUT)]).rotate([180, 0, 0])).export(os.path.join(out, 'tilt_cover_v8.stl'))
     print('cover window', [round(w, 1) for w in WIN], 'cover bbox', cv.bounding_box())
     print('cover-frame overlap', round((cv ^ fr).volume(), 2), 'cover-servo gap', round(cv.min_gap(body, 10), 2))
     for a in (-25, 0, 25):

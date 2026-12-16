@@ -155,9 +155,11 @@ bearing pressed into the frame's right cheek; a printed hollow sleeve (`tilt_piv
 through the bearing into a socket in the cradle and is held there by an M3 x 12 self-tapping set
 screw driven up through the cradle's bottom ledge (no glue near the bearing), and a
 screwdriver up to ~5.4 mm reaches the horn screw through it. The camera board mounts on standoffs on
-the front of the cradle plate. `tilt_cover_v6.stl` is a protective hood held by two M3 screws. Assemble
+the front of the cradle plate. `tilt_cover_v8.stl` is a protective hood that sits flush on the flat front
+of `frame_level1_v7` (3 mm walls, no notches) and is held by two M3 socket-cap screws in counterbores:
+M3 x 10 on the left (servo side), M3 x 25 on the right. Assemble
 with the servo powered at 1500 us (level). `tilt_mount.py` generates `tilt_cradle_v6.stl`,
-`tilt_frame_v6.stl`, `tilt_cover_v6.stl` and `tilt_pivot_sleeve_v6.stl` (the v6.4 build) and checks clearances over the tilt
+`tilt_frame_v6.stl`, `tilt_cover_v8.stl` and `tilt_pivot_sleeve_v6.stl` (the v6.4 build with the v8 cover) and checks clearances over the tilt
 range (servo model from `hardware/vitamins/servo_DS-929MG_ref.stl`). The ribbon passes through a slot
 in `mask_RaspberryPiCameraV2_tilt.stl` (removed in d809604; `git show d809604^:hardware/cad/deck/mask_RaspberryPiCameraV2_tilt.stl`). Older tilt and deck designs are in git history (kept locally in the git-ignored `hardware/prototypes/`).
 
