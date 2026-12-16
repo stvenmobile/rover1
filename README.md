@@ -38,34 +38,22 @@ been tested.
 
 ### Chassis
 
-The chassis is 3D printed. It comes from **Weddell 2: Differential drive robot powered by ROS**
-by Thingiverse user *pokpong* ([thing:3787601](https://www.thingiverse.com/thing:3787601)),
-in the remix **Modified Weddell 2 robot for ROS/RPi4** by *jbowling* (Jason Bowling,
-[thing:4697812](https://www.thingiverse.com/thing:4697812)). The remix changes the motor plate
-for low-cost gear motors with encoders; Jason Bowling's
-[build write-up](https://medium.com/swlh/building-an-inexpensive-3-d-printed-ros-robot-625ac7766f4a)
-has assembly notes.
+The chassis has been fully redesigned as a sandwich-style, two-level chassis, 3D printed from the
+STL files in `hardware/cad/chassis/` (see its `README.md` for the parts and print notes):
 
-Parts are printed individually from the STL files in `hardware/cad/` (the old composite
-`rover1.3mf` print file was removed; it is still in git history).
+| Level | Parts | Carries |
+| :--- | :--- | :--- |
+| Level 1 | `deck_base_plate_v17` + `frame_level1_v7`, battery holder, motor spacers, front bumper | Motors, buck converter and ESP32 controller; battery and caster underneath |
+| Level 2 | `deck_jetson_plate_v10` + `frame_level2_v8` | Jetson Orin Nano |
+| Top plate | `deck_lidar_plate_v6` + `lidar_shield_v3` (above level 2) | RPLidar A1 unit |
 
-Each deck is two half-plates (98 x 196 mm each), joined where their straight-edge tabs overlap,
-giving a deck about 196 mm square. The original design spaces the decks with 50 mm PCB standoffs.
-The front and back "masks" (148 x 54.5 mm) fill the gap between two decks and carry sensors.
+The camera tilt mechanism is installed on the level 1 frame, and the RGB eye rings are installed on
+the level 2 frame. Build photos are in `docs/build/chassis/`.
 
-| Layer | Parts | Carries | Status |
-| :--- | :--- | :--- | :--- |
-| 1 (bottom) | `base_plate_v15` + `battery_holder_v5` (`hardware/cad/base/`), one piece each | Motors, battery and caster underneath; buck converter and ESP32 on top | rebuilt 2026-12-05 |
-| 1 to 2 | `mask_pi_camera_modified` (front), `mask_template_modified` (back) | Camera at the front | built |
-| 2 | `base_RaspberryPi_B` x2 | Jetson Orin Nano | built |
-| 3 (top) | `deck_jetson_v4` + lidar plate (now `hardware/cad/legacy/`) | Jetson Orin Nano and RPLidar A1 | built |
-
-The lidar sits 35 mm behind the axle with its scan plane 210 mm above the floor (the `laser` link in
-the URDF). See `hardware/cad/legacy/README.md` for the deck versions (the current chassis is in `hardware/cad/chassis/`).
-
-The bottom layer was redesigned after a crash on 2026-12-03 (a USB cable caught in a wheel and tore the
-layers above off the old two-piece motor plate). The new base is one piece with stronger tabs; see
-`hardware/cad/base/README.md` and the prototype build photos in `docs/build/prototype/base/`. Current build photos: `docs/build/chassis/`.
+The original chassis was based on **Weddell 2** by *pokpong*
+([thing:3787601](https://www.thingiverse.com/thing:3787601)) in the remix by *jbowling*
+([thing:4697812](https://www.thingiverse.com/thing:4697812)). Those parts are kept in
+`hardware/cad/legacy/` for reference.
 
 ### Motor wiring (confirmed)
 
@@ -249,6 +237,7 @@ were used by that design. The IMU may come back later to improve odometry for na
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
+| 3.2.0 | 2026-12-16 | Chassis section rewritten for the redesigned two-level sandwich chassis (`hardware/cad/chassis/`). |
 | 3.1.0 | 2026-12-05 | New one-piece base plate and battery holder with caster tower (`hardware/cad/base/`), build photos in `docs/build/base/` (now `docs/build/prototype/base/`). |
 | 3.0.0 | 2026-12-04 | All hardware built and working. Status of every part updated (wide-angle IMX219, tilt -30..+40, lidar deck, battery monitor, 3S LiPo). ROS 2 packages, web page section, flashing through the Jetson, llc 0.3.2. Mapping in progress with an RViz workstation. |
 | 2.3.0 | 2026-11-26 | Camera tilt servo: llc v0.2.0 `C`/`U` commands, tilt mount CAD. |
