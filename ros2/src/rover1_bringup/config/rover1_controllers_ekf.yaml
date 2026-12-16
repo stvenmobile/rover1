@@ -1,0 +1,5 @@
+# rover1_controllers_ekf.yaml - loaded after rover1_controllers.yaml when rover1.launch.py ekf:=true.
+# The EKF (config/ekf.yaml) publishes odom -> base_footprint, so the drive controller must not.
+diff_drive_controller:
+  ros__parameters:
+    enable_odom_tf: false

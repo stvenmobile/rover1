@@ -7,6 +7,7 @@ Lets you run the ROS 2 stack without the robot, through the real rover1_hardware
   ros2 launch rover1_bringup rover1.launch.py device:=/tmp/rover1_fake
 
 Wheels follow V commands with the firmware's acceleration limit; the 300 ms watchdog stops them.
+Also sends the llc 0.4.0 IMU line (Q): yaw and turn rate from the simulated wheels, gravity on +Z.
 `kill -USR1 <pid>` simulates an ESP32 reboot (counts back to 0, settings to defaults, I line).
 """
 import math
@@ -21,6 +22,8 @@ import tty
 
 ACCEL = 20000.0  # counts/s^2, as in the firmware
 MAX_TARGET = 7000.0
+M_PER_COUNT = math.pi * 0.0876 / 3960   # rover_hw.h wheel diameter and counts per turn
+WHEEL_SEP = 0.205                        # rover1_controllers.yaml
 
 
 def cs(body):
@@ -59,6 +62,7 @@ def main():
     send(master, 'I,rover1 llc,0.1.0-fake,sim,cpr=3960')
 
     tilt = 0.0
+    yaw, imu_ms, last_imu = 0.0, 20, time.monotonic()
     while True:
         r, _, _ = select.select([master], [], [], 0.002)
         if r:
@@ -93,6 +97,10 @@ def main():
                     send(master, f'A,tel={tel_ms}')
                 elif c == 'I':
                     send(master, 'I,rover1 llc,0.1.0-fake,sim,cpr=3960')
+                elif c == 'Q':
+                    if len(f) == 2:
+                        imu_ms = int(f[1])
+                    send(master, f'A,imu=ok,addr=0x4A,q_ms={imu_ms},samples=0,resets=0')
                 elif c == 'C':
                     if len(f) >= 2:
                         tilt = max(-30.0, min(40.0, float(f[1])))
@@ -113,6 +121,12 @@ def main():
             step = ACCEL * dt
             speed[i] += max(-step, min(step, target[i] - speed[i]))
             count[i] += speed[i] * dt
+        wz = (speed[1] - speed[0]) * M_PER_COUNT / WHEEL_SEP
+        yaw += wz * dt
+        if tel_ms and imu_ms and (now - last_imu) * 1000 >= imu_ms:
+            last_imu = now
+            send(master, f'Q,{int(now * 1000) & 0xffffffff},{math.cos(yaw / 2):.4f},0.0000,0.0000,'
+                         f'{math.sin(yaw / 2):.4f},0.0000,0.0000,{wz:.4f},0.000,0.000,9.806,3')
         if tel_ms and (now - last_tel) * 1000 >= tel_ms:
             last_tel = now
             pct = [s / 68.0 for s in speed]

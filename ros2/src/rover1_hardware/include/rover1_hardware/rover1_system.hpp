@@ -17,6 +17,7 @@
 #include "rclcpp/time.hpp"
 #include "rclcpp_lifecycle/state.hpp"
 #include "sensor_msgs/msg/battery_state.hpp"
+#include "sensor_msgs/msg/imu.hpp"
 #include "std_msgs/msg/float32.hpp"
 
 #include "rover1_hardware/serial_port.hpp"
@@ -59,6 +60,7 @@ private:
   bool send(const std::string & framed);
   void send_config();
   void handle_battery(double volts, char state, bool cutoff);
+  void handle_imu(const std::string & body);
   void handle_reply(const std::string & body);
   // Waits up to timeout_s for a telemetry line (the board may reset when the port opens).
   bool wait_for_telemetry(double timeout_s);
@@ -75,6 +77,9 @@ private:
   int battery_cells_ = 3;
   std::string battery_topic_ = "battery_state";
   std::string tilt_topic_ = "camera_tilt";
+  std::string imu_topic_ = "imu";
+  std::string imu_frame_ = "imu_link";
+  int imu_period_ms_ = 20;      // Q command; 0 = no IMU lines
 
   SerialPort port_;
   std::string rx_buffer_;
@@ -94,6 +99,8 @@ private:
   rclcpp::Node::SharedPtr aux_node_;
   rclcpp::executors::SingleThreadedExecutor::SharedPtr aux_executor_;
   rclcpp::Publisher<sensor_msgs::msg::BatteryState>::SharedPtr battery_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_pub_;
+  bool imu_seen_ = false;
   rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr tilt_sub_;
   rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr tilt_state_pub_;
   bool tilt_pending_ = false;  // a new angle arrived on the tilt topic: send C in write()

@@ -1,6 +1,6 @@
 // rover1_system.cpp - ros2_control hardware interface for rover1's ESP32 low-level controller
 //
-// Talks to firmware/src/llc/main.cpp (v0.1.0..0.3.0) over USB serial:
+// Talks to firmware/src/llc/main.cpp (v0.1.0..0.4.0) over USB serial:
 //   write(): "V <left c/s> <right c/s>*HH" every control cycle. This also feeds the ESP32's watchdog
 //            (300 ms by default), so if this node stops or hangs the motors stop.
 //   read():  parses the 50 Hz "T,..." telemetry. Cumulative counts -> wheel position (rad),
@@ -10,6 +10,8 @@
 //   Camera tilt: std_msgs/Float32 on /camera_tilt (degrees, 0 = level, + = up) -> "C <deg>".
 //            The ESP32 limits the angle (-30..+40 in llc 0.3.2) and ramps to it at 90 deg/s.
 //            Its "A,tilt=..." reply -> /camera_tilt/state (Float32, the target it accepted, latched).
+//   IMU (firmware 0.4.0, BNO085): "Q,..." lines -> sensor_msgs/Imu on /imu, frame imu_link (URDF).
+//            "Q <imu_period_ms>" sets the rate (default 20 ms). No IMU fitted = no lines, no messages.
 #include "rover1_hardware/rover1_system.hpp"
 
 #include <algorithm>
@@ -57,6 +59,9 @@ CallbackReturn Rover1System::on_init(const hardware_interface::HardwareInfo & in
     battery_cells_ = std::stoi(param_or(info_, "battery_cells", "3"));
     battery_topic_ = param_or(info_, "battery_topic", "battery_state");
     tilt_topic_ = param_or(info_, "tilt_topic", "camera_tilt");
+    imu_topic_ = param_or(info_, "imu_topic", "imu");
+    imu_frame_ = param_or(info_, "imu_frame", "imu_link");
+    imu_period_ms_ = std::stoi(param_or(info_, "imu_period_ms", "20"));
     left_.joint = param_or(info_, "left_joint", "left_wheel_joint");
     right_.joint = param_or(info_, "right_joint", "right_wheel_joint");
   } catch (const std::exception & e) {
@@ -129,11 +134,13 @@ CallbackReturn Rover1System::on_configure(const rclcpp_lifecycle::State &)
   got_telemetry_ = false;
   battery_state_ = '?';
   tilt_pending_ = false;
+  imu_seen_ = false;
   if (!aux_node_) {
     aux_node_ = std::make_shared<rclcpp::Node>(
       "rover1_llc", rclcpp::NodeOptions().use_global_arguments(false));
     battery_pub_ = aux_node_->create_publisher<sensor_msgs::msg::BatteryState>(
       battery_topic_, rclcpp::SystemDefaultsQoS());
+    imu_pub_ = aux_node_->create_publisher<sensor_msgs::msg::Imu>(imu_topic_, rclcpp::SensorDataQoS());
     tilt_state_pub_ = aux_node_->create_publisher<std_msgs::msg::Float32>(
       tilt_topic_ + "/state", rclcpp::QoS(1).transient_local());
     tilt_sub_ = aux_node_->create_subscription<std_msgs::msg::Float32>(
@@ -176,6 +183,7 @@ void Rover1System::send_config()
 {
   send(frame("W " + std::to_string(watchdog_ms_)));
   send(frame("T " + std::to_string(telemetry_period_ms_)));
+  send(frame("Q " + std::to_string(imu_period_ms_)));  // llc < 0.4.0 answers "unknown command": harmless
   config_pending_ = false;
 }
 
@@ -314,6 +322,9 @@ void Rover1System::handle_line(const std::string & line)
         handle_battery(b->volts, b->state, b->cutoff);
         break;
       }
+    case 'Q':
+      handle_imu(*body);
+      break;
     case 'I':
       // Sent at boot (and in reply to our "I"). After a boot the ESP32 has default settings and
       // counts from 0 again, so resend the settings and keep positions continuous.
@@ -348,6 +359,42 @@ void Rover1System::handle_reply(const std::string & body)
   std_msgs::msg::Float32 msg;
   msg.data = static_cast<float>(target);
   tilt_state_pub_->publish(msg);
+}
+
+void Rover1System::handle_imu(const std::string & body)
+{
+  const auto q = parse_imu(body);
+  if (!q) {
+    ++bad_lines_;
+    return;
+  }
+  if (!imu_seen_) {
+    RCLCPP_INFO(logger_, "IMU data from the ESP32: publishing %s (frame %s)", imu_topic_.c_str(), imu_frame_.c_str());
+    imu_seen_ = true;
+  }
+  if (!imu_pub_) {
+    return;
+  }
+  sensor_msgs::msg::Imu msg;
+  msg.header.stamp = aux_node_->now();  // the line is < 10 ms old at 115200 baud
+  msg.header.frame_id = imu_frame_;
+  msg.orientation.w = q->qw;
+  msg.orientation.x = q->qx;
+  msg.orientation.y = q->qy;
+  msg.orientation.z = q->qz;
+  msg.angular_velocity.x = q->gx;
+  msg.angular_velocity.y = q->gy;
+  msg.angular_velocity.z = q->gz;
+  msg.linear_acceleration.x = q->ax;
+  msg.linear_acceleration.y = q->ay;
+  msg.linear_acceleration.z = q->az;
+  // GUESS from the BNO085 datasheet (game rotation vector ~2 deg roll/pitch, yaw drifts ~0.5 deg/min).
+  // Diagonals only; tune once robot_localization runs on the real robot.
+  msg.orientation_covariance = {0.0012, 0, 0, 0, 0.0012, 0, 0, 0, 0.0076};
+  const double gyro_var = q->gyro_accuracy >= 2 ? 1e-4 : 1e-3;  // not calibrated yet: trust it less
+  msg.angular_velocity_covariance = {gyro_var, 0, 0, 0, gyro_var, 0, 0, 0, gyro_var};
+  msg.linear_acceleration_covariance = {0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01};
+  imu_pub_->publish(msg);
 }
 
 void Rover1System::handle_battery(double volts, char state, bool cutoff)

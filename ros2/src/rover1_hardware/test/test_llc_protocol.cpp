@@ -78,3 +78,24 @@ TEST(LlcProtocol, LipoFraction)
   EXPECT_NEAR(lipo_cell_fraction(3.77), 0.5, 1e-9);
   EXPECT_NEAR(lipo_cell_fraction(3.75), 0.45, 1e-9);
 }
+
+TEST(LlcProtocol, ParsesImu)
+{
+  const auto body =
+    unframe(frame("Q,123456,0.7071,0.0000,0.0000,0.7071,0.0012,-0.0030,0.5000,0.120,-0.045,9.806,3"));
+  ASSERT_TRUE(body.has_value());
+  const auto q = parse_imu(*body);
+  ASSERT_TRUE(q.has_value());
+  EXPECT_EQ(q->ms, 123456u);
+  EXPECT_NEAR(q->qw, std::sqrt(0.5), 1e-4);
+  EXPECT_NEAR(q->qz, std::sqrt(0.5), 1e-4);
+  EXPECT_NEAR(q->qw * q->qw + q->qx * q->qx + q->qy * q->qy + q->qz * q->qz, 1.0, 1e-12);
+  EXPECT_DOUBLE_EQ(q->gz, 0.5);
+  EXPECT_DOUBLE_EQ(q->az, 9.806);
+  EXPECT_EQ(q->gyro_accuracy, 3);
+  EXPECT_FALSE(parse_imu("Q,1,1,0,0,0,0,0,0,0,0,9.8").has_value());          // field missing
+  EXPECT_FALSE(parse_imu("Q,1,0,0,0,0,0,0,0,0,0,9.8,3").has_value());        // zero quaternion
+  EXPECT_FALSE(parse_imu("Q,1,1,0,0,0,0,x,0,0,0,9.8,3").has_value());        // not a number
+  EXPECT_FALSE(parse_imu("Q,1,1,0,0,0,0,0,0,0,0,9.8,7").has_value());        // bad accuracy
+  EXPECT_FALSE(parse_imu("T,1,1,0,0,0,0,0,0,0,0,9.8,3").has_value());
+}

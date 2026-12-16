@@ -4,7 +4,7 @@ Two machines, and both prompts say `steve@rover1`, so check the IP:
 
 | Where | How to get there | What runs there |
 | :--- | :--- | :--- |
-| **Jetson** (192.168.1.131) | `ssh steve@192.168.1.131` from Windows PowerShell, one window per terminal (T1 to T5) | Steps 1, 2, 3, 5, 6: rover, lidar, SLAM, keyboard teleop, map saving |
+| **Jetson** (192.168.1.131) | `ssh steve@192.168.1.131` from Windows PowerShell, one window per terminal (T1 to T5) | Steps 1, 2, 3, 5, 6: rover, lidar + SLAM, keyboard teleop, map saving |
 | **VM** (192.168.1.146) | Remote Desktop (mstsc) to the VM, open a terminal | Step 4 only: RViz |
 
 To tell them apart: `hostname -I` prints 192.168.1.131 (or .130) on the Jetson and 192.168.1.146 on the VM.
@@ -12,59 +12,59 @@ The VM needs nothing in its home folder; it only needs ROS (already installed) t
 
 Do the steps in order and stop at the first one that fails.
 
-## 1. Rover and lidar (Jetson)
+Before the first run after a `git pull`: `cd ~/rover1 && git pull && cb` (the workspace is
+`~/rover1/ros2`; `~/ros2_ws` is obsolete).
 
-T1:
+## 1. Rover (Jetson, T1)
+
 ```bash
 ros2 launch rover1_bringup rover1.launch.py
 ```
-T2:
+With the IMU working (llc 0.4.0) you can fuse it into the odometry instead (needs
+`sudo apt install ros-humble-robot-localization` once):
 ```bash
-ros2 launch rplidar_ros rplidar_a1_launch.py serial_port:=/dev/rplidar frame_id:=laser
+ros2 launch rover1_bringup rover1.launch.py ekf:=true
 ```
+Without the EKF, wheel odometry alone is fine for a first map.
 
 ## 2. Check TF before starting SLAM (Jetson, T3)
 
 ```bash
 ros2 run tf2_ros tf2_echo base_footprint laser     # Ctrl-C after a few lines
 ```
-Expect `Translation: [-0.035, 0.000, 0.210]`.
-
-If it says **frame laser does not exist**, the laser link isn't in the URDF on the Jetson. Add it, rebuild, restart T1:
-```bash
-F=~/ros2_ws/src/rover1_bringup/urdf/rover1.urdf.xacro
-grep -q 'name="laser"' $F || sed -i 's|</robot>|  <link name="laser"/>\n  <joint name="laser_joint" type="fixed">\n    <parent link="base_footprint"/>\n    <child link="laser"/>\n    <origin xyz="-0.035 0 0.210" rpy="0 0 0"/>\n  </joint>\n\n</robot>|' $F
-grep -n -A5 'name="laser"' $F
-cbp rover1_bringup
-```
-Then Ctrl-C T1, start it again, and repeat the `tf2_echo` check.
+Expect `Translation: [-0.035, 0.000, 0.235]` (0.235 is a guess for the rebuilt chassis: measure floor
+to the middle of the lidar's scan window and put it in `laser_z` in `rover1.urdf.xacro`).
+If it says **frame laser does not exist**, T1 is running an old build: `cb`, then restart T1.
 
 Also check odometry TF:
 ```bash
 ros2 run tf2_ros tf2_echo odom base_footprint     # must print a transform, not an error
 ```
 
-## 3. Start slam_toolbox (Jetson, T3)
+## 3. Lidar and slam_toolbox (Jetson, T2)
 
 ```bash
-ros2 launch slam_toolbox online_async_launch.py use_sim_time:=false
+ros2 launch rover1_bringup slam.launch.py
 ```
+This starts the RPLidar A1 driver (`/dev/rplidar`, frame `laser`) and slam_toolbox with
+`use_sim_time:=false`. If the lidar already runs in another terminal, add `lidar:=false`.
 
-**`use_sim_time:=false` matters.** On Humble this launch file defaults to `use_sim_time:=true`, so
-slam_toolbox waits for a `/clock` topic that nothing publishes. It then never creates the `map` frame
-and drops every scan, which is the "Frame [map] does not exist" error from last time.
+**Why `use_sim_time:=false` matters.** On Humble, slam_toolbox's own `online_async_launch.py` defaults to
+`use_sim_time:=true`, so slam_toolbox waits for a `/clock` topic that nothing publishes. It then never
+creates the `map` frame and drops every scan, which is the "Frame [map] does not exist" error from last
+time. `slam.launch.py` always passes false. (Running slam_toolbox by hand? Add `use_sim_time:=false`.)
 
-Within a few seconds T3 should log `Registering sensor: [Custom Described Lidar]`. Check (T4):
+Within a few seconds T2 should log `Registering sensor: [Custom Described Lidar]`. Check (T4):
 ```bash
 ros2 run tf2_ros tf2_echo map odom      # must print a transform
 ros2 topic hz /map                      # a message every few seconds
 ```
 
-If T3 keeps printing `Message Filter dropping message: frame 'laser'`, a TF link is missing: go back to step 2.
+If T2 keeps printing `Message Filter dropping message: frame 'laser'`, a TF link is missing: go back to step 2.
 
 ## 4. RViz (VM)
 
-In a terminal on the VM desktop, first check it sees the rover (T1 to T3 running on the Jetson):
+In a terminal on the VM desktop, first check it sees the rover (T1 and T2 running on the Jetson):
 ```bash
 hostname -I                             # 192.168.1.146
 ros2 topic list | grep -E 'scan|map|odom'

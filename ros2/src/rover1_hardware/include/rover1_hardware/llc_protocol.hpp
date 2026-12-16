@@ -1,4 +1,4 @@
-// llc_protocol.hpp - text protocol of the rover1 low-level controller (firmware/src/llc/main.cpp v0.3.0)
+// llc_protocol.hpp - text protocol of the rover1 low-level controller (firmware/src/llc/main.cpp v0.4.0)
 //
 // Lines end in '\n'. The ESP32 always appends "*HH" (XOR of every character before the '*', in hex).
 // This header has no ROS dependencies so it can be unit tested on its own.
@@ -146,6 +146,50 @@ inline std::optional<BatteryReport> parse_battery(const std::string & body)
   b.state = st;
   b.cutoff = f[3] == "1";
   return b;
+}
+
+// Q,<ms>,<qw>,<qx>,<qy>,<qz>,<gx>,<gy>,<gz>,<ax>,<ay>,<az>,<acc>   (firmware 0.4.0, BNO085 IMU)
+// Orientation = game rotation vector (no magnetometer: yaw is relative to power-up and drifts slowly),
+// gyro in rad/s, accelerometer in m/s^2 including gravity, all in the IMU chip's axes.
+struct ImuReport
+{
+  uint32_t ms = 0;
+  double qw = 1, qx = 0, qy = 0, qz = 0;
+  double gx = 0, gy = 0, gz = 0;
+  double ax = 0, ay = 0, az = 0;
+  int gyro_accuracy = 0;  // 0 unreliable .. 3 high
+};
+
+inline std::optional<ImuReport> parse_imu(const std::string & body)
+{
+  const auto f = split_commas(body);
+  if (f.size() != 13 || f[0] != "Q") {
+    return std::nullopt;
+  }
+  ImuReport r;
+  try {
+    r.ms = static_cast<uint32_t>(std::stoul(f[1]));
+    double * v[] = {&r.qw, &r.qx, &r.qy, &r.qz, &r.gx, &r.gy, &r.gz, &r.ax, &r.ay, &r.az};
+    for (size_t i = 0; i < 10; ++i) {
+      size_t used = 0;
+      *v[i] = std::stod(f[2 + i], &used);
+      if (used != f[2 + i].size() || !std::isfinite(*v[i])) {
+        return std::nullopt;
+      }
+    }
+    r.gyro_accuracy = std::stoi(f[12]);
+  } catch (...) {
+    return std::nullopt;
+  }
+  const double norm = std::sqrt(r.qw * r.qw + r.qx * r.qx + r.qy * r.qy + r.qz * r.qz);
+  if (norm < 0.9 || norm > 1.1 || r.gyro_accuracy < 0 || r.gyro_accuracy > 3) {
+    return std::nullopt;
+  }
+  r.qw /= norm;
+  r.qx /= norm;
+  r.qy /= norm;
+  r.qz /= norm;
+  return r;
 }
 
 // Rough state of charge of one LiPo cell from its voltage (0..1). Resting voltages; under load it

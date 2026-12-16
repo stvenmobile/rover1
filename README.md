@@ -24,7 +24,7 @@ been tested.
 | Part | Details | Status |
 | :--- | :--- | :--- |
 | Main computer | NVIDIA Jetson Orin Nano Super dev kit 8 GB, JetPack 6.2.1, Ubuntu 22.04, ROS 2 Humble | working |
-| Motor controller | emakefun Maker-ESP32-Pro (ESP32-D0WD-V3, 4 MB flash, CH340 USB serial to the Jetson as `/dev/rover1_llc`), schematic in `docs/` | working, llc firmware 0.3.2 |
+| Motor controller | emakefun Maker-ESP32-Pro (ESP32-D0WD-V3, 4 MB flash, CH340 USB serial to the Jetson as `/dev/rover1_llc`), schematic in `docs/` | replacement board on order (2026-12); llc firmware 0.4.0 (adds the IMU) ready, not flashed yet |
 | Motor drivers | RZ7889 H-bridges on the board (3 A continuous, 18 V max) | working |
 | Motors | 2x JGB37-520, 12 V, 110 rpm, 90:1 gearbox, Hall encoders (11 pulses/rev) | working |
 | Wheels | 2x 87.6 mm rubber drive wheels (221 mm apart, centre to centre), rear caster | working |
@@ -103,7 +103,7 @@ One PlatformIO project, with one environment per program:
 | Environment | Source | Purpose | Status |
 | :--- | :--- | :--- | :--- |
 | `motor_test` | `src/motor_test/` | Bench test: run each wheel, sweep PWM settings, read encoders | working (v1.0.11) |
-| `llc` | `src/llc/` | Low-level controller used with ROS (see below) | working, v0.3.2 |
+| `llc` | `src/llc/` | Low-level controller used with ROS (see below) | v0.4.0 (IMU added, not run on hardware yet; 0.3.2 was working) |
 
 Shared code is in `lib/rover_hw/` (pins, directions, PWM settings, drive-train constants).
 Platform: pioarduino 55.03.39 (Arduino-ESP32 3.3.9 / ESP-IDF 5.5.4).
@@ -128,7 +128,7 @@ esptool install loops on Ubuntu 22.04's old pip).
 
 ### Low-level controller firmware (working)
 
-`src/llc/main.cpp` v0.3.2. The full command list is in the file's header.
+`src/llc/main.cpp` v0.4.0. The full command list is in the file's header.
 
 - Per-wheel speed control at 100 Hz: PI plus feedforward taken from the motor_test sweep.
 - Watchdog: the motors stop if no `V` or `P` command arrives for 300 ms (adjustable with `W`).
@@ -142,6 +142,13 @@ esptool install loops on Ubuntu 22.04's old pip).
 - Battery: a `B,<mV>,<state>,<cutoff>` line once a second. Below 3.5 V/cell it warns; below 3.3 V/cell
   for 3 s it stops the motors until the pack recovers (`B OFF` overrides). `B` reports, `B CAL <volts>`
   calibrates against a meter.
+- IMU (0.4.0): GY-BNO08X (BNO085) on I2C (SDA 21, SCL 22, 3.3 V; address 0x4A or 0x4B). A task on
+  core 0 reads the game rotation vector, gyro and accelerometer at 100 Hz and the llc sends
+  `Q,<ms>,<qw>,<qx>,<qy>,<qz>,<gx>,<gy>,<gz>,<ax>,<ay>,<az>,<acc>` at 50 Hz (`Q <ms>` changes it, `Q`
+  alone reports its status). No IMU = no Q lines; the rest works as before. Needs the Adafruit BNO08x
+  library, which PlatformIO downloads on the first build.
+- New board: flash `firmware.factory.bin` once with `bash ~/flash_llc.sh ~/firmware.factory.bin`
+  (bootloader + partitions + app), then `firmware.bin` as usual.
 - By hand: `miniterm /dev/rover1_llc 115200` with the rover launch stopped. Send `T 0` to quiet the
   telemetry, and `T 20` before you leave, or the ROS driver won't start.
 
@@ -169,8 +176,8 @@ The workspace is `~/rover1/ros2` on the Jetson (this repo is checked out at `~/r
 
 | Package | What | Status |
 | :--- | :--- | :--- |
-| `rover1_hardware` | ros2_control hardware interface for the ESP32. Also `/camera_tilt` (Float32, deg) in, `/camera_tilt/state` and `/battery_state` out | working |
-| `rover1_bringup` | URDF, `diff_drive_controller` config (wheel radius 0.0411 m and separation 0.205 m, floor-calibrated), launch files, F710 teleop config, udev rules | working |
+| `rover1_hardware` | ros2_control hardware interface for the ESP32. Also `/camera_tilt` (Float32, deg) in, `/camera_tilt/state`, `/battery_state` and `/imu` (sensor_msgs/Imu, frame `imu_link`, llc 0.4.0+) out | working (IMU untested on hardware) |
+| `rover1_bringup` | URDF, `diff_drive_controller` config (wheel radius 0.0411 m and separation 0.205 m, floor-calibrated), launch files, F710 teleop config, udev rules. `slam.launch.py` (lidar + slam_toolbox), optional EKF (`rover1.launch.py ekf:=true`, robot_localization) | working (SLAM/EKF launch untested on hardware) |
 | `rover1_web` | The web page below | working |
 
 ```bash
